@@ -1305,6 +1305,27 @@ function A:ToggleUI()
   if window:IsShown() then window:Hide()
   else self:RefreshUI();window:Show();if self.UpdateMinimapBadge then self:UpdateMinimapBadge(false) end end
 end
+-- "?" next to the close button: short help for the tab that is open right now.
+function A:ShowTabHelp()
+  local steps
+  if active=='items' then steps={A:Tr('1. Gegenstand suchen und anklicken.'),A:Tr('2. Menge eintragen und in den Warenkorb legen.'),A:Tr('3. Zum Reiter „Warenkorb“ wechseln und bestellen.'),A:Tr('Tipp: Nicht in der Bank? Unter „Gesuche“ kannst du die Gilde fragen.')}
+  elseif active=='cart' then steps={A:Tr('1. Mengen prüfen.'),A:Tr('2. Bestellen.'),A:Tr('3. „Jetzt übertragen“ klicken. Erst dann kommt die Bestellung an.'),A:Tr('Danach prüft die Bankverwaltung deine Bestellung und schickt dir alles per Post.')}
+  elseif active=='wanted' then steps={A:Tr('Du suchst etwas: Gegenstand und Menge eintragen, dann „Gesuch eintragen“.'),A:Tr('Du willst helfen: „Ich farme das“ klicken, farmen, in die Gildenbank legen, „Abgegeben“ klicken.'),A:Tr('Zum Schluss „Jetzt übertragen“ klicken, damit die Gilde es sieht.')}
+  elseif active=='bank' then steps={A:Tr('1. Gildenbank öffnen und „Alle entnehmen“ klicken.'),A:Tr('2. Briefkasten öffnen und „Alle versenden“ klicken.'),A:Tr('3. Briefkasten schließen und „Jetzt übertragen“ klicken.'),A:Tr('„Fach aufräumen“ legt Stapel zusammen und sortiert das offene Bankfach. Es wird nichts entnommen.')}
+  elseif active=='feedback' then steps={A:Tr('Fehler, Idee oder Sprachwunsch auswählen, kurz beschreiben und absenden.'),A:Tr('Die Meldung geht beim nächsten /reload raus. Die Antwort steht auf der Website unter „Hilfe & Feedback“.')}
+  elseif active=='advanced' then steps={A:Tr('Hier stellst du Aussehen, Sprache und Zusatzfunktionen ein. Du musst nichts ändern, um zu bestellen.')}
+  end
+  local caption=active
+  for _,def in ipairs(tabDefs) do if def[1]==active then caption=A:Tr(def[2]) end end
+  local body=A:Tr('So geht es:')..'\n\n'..table.concat(steps or {},'\n\n')..'\n\n'..A:Tr('Klappt etwas nicht?')..'\n\n'..
+    A:Tr('Nichts Neues zu sehen? /reload eingeben. Hilft das nicht, prüfe am PC, ob der Companion läuft.')..'\n\n'..A:Tr('Anleitungen mit Bildern findest du auf der Website unter „Hilfe & Feedback“.')
+  self:ShowTextWindow(A:Tr('Banklord-Hilfe: %s'):format(caption),'',body,false)
+end
+do
+  local help=push(window,'?',WINDOW_W-68,-6,30,27,function() A:ShowTabHelp() end)
+  help:SetScript('OnEnter',function(self) if GameTooltip then GameTooltip:SetOwner(self,'ANCHOR_BOTTOM');GameTooltip:SetText(A:Tr('Hilfe zu diesem Reiter'));GameTooltip:Show() end end)
+  help:SetScript('OnLeave',function() if GameTooltip then GameTooltip:Hide() end end)
+end
 function A:ShowTab(key) active=key;self:RefreshUI();window:Show() end
 function A:OpenCartUI()
   active='cart';self:RefreshUI();window:Show()

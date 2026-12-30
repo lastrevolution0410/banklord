@@ -423,6 +423,16 @@ do
   Banklord_ServerState,GetGuildInfo,IsInGuild,C_Timer.After=oS,oGI,oIG,oAfter;A.db.wantedOutbox,A.db.wantedSeen=nil,nil
 end
 print('PASS: wanted board in game (queue, overlay, answers, tooltip, panel)')
+do
+  local seen={}
+  for _,key in ipairs({'items','cart','wanted','feedback','advanced'}) do
+    A:ShowTab(key);A:ShowTabHelp()
+    local body=BanklordShoppingList.body
+    assert(type(body)=='string' and #body>150 and not seen[body],'tab help missing or repeated: '..key);seen[body]=true
+  end
+  BanklordShoppingList:Hide();A:ShowTab('items')
+end
+print('PASS: help for every tab')
 
 -- Tidying a tab: real moves on a mock bank, nothing lost, stops when refused.
 do

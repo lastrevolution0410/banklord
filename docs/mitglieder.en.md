@@ -188,6 +188,16 @@ In game the **item tooltip** also tells you when someone needs an item, for exam
 
 ## Help & Feedback
 
+**Help for the current page:** click **“❓ Help”** at the top of the website (on phones just the question mark). In game, click the **“?”** at the top right of the Banklord window. It briefly shows what you can do there.
+
+![Help for the current page: short steps and a link to the guide (German screenshot)](assets/website-seitenhilfe.webp)
+
+**New here?** On the “Guild bank” page, **“First steps”** shows what is still missing. Hidden? Click **“Show first steps”** under **More → Help & Feedback**. You also find quick answers to common problems there.
+
+![“First steps” with done and open items (German screenshot)](assets/website-erste-schritte.webp)
+
+### Reporting something
+
 Something is stuck, you have an idea, or you would like Banklord in your language?
 
 | Where | How |

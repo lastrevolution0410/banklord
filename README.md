@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/neuigkeiten.md"><img alt="Version" src="https://img.shields.io/badge/Version-1.14.0-green"></a>
+  <a href="docs/neuigkeiten.md"><img alt="Version" src="https://img.shields.io/badge/Version-1.15.0-green"></a>
   <a href="LICENSE"><img alt="Lizenz" src="https://img.shields.io/badge/Lizenz-CC%20BY--NC--ND%204.0%20%2B%20Selbst--Hosting-blue"></a>
   <img alt="WoW" src="https://img.shields.io/badge/WoW-Classic%20%C2%B7%20Anniversary%20%C2%B7%20MoP%20%C2%B7%20Forever%20%C2%B7%20Retail-orange">
 </p>
@@ -40,8 +40,8 @@ Kein Blizzard-Login, keine Passwörter fürs Spiel, keine Bots: Banklord liest n
 
 | Für wen | Im Spiel (Addon) | Im Browser (Website) |
 |---|---|---|
-| **Mitglieder** | Bestand durchsuchen, Warenkorb, bestellen, Status der eigenen Bestellungen | Katalog mit Suche und Icons, Warenkorb, Merkliste, „Meine Bestellungen“, Empfänger-Charakter wählen |
-| **Bankverwalter** | Hinweis bei neuer Bestellung, „Entnehmen“ / „Alle entnehmen“ an der Gildenbank, „Versenden“ / „Alle versenden“ am Briefkasten, neue Mitglieder im Spiel bestätigen | Aufträge prüfen, reservieren, ausgeben oder ablehnen, Inventur, Nachkauf-Liste |
+| **Mitglieder** | Bestand durchsuchen, Warenkorb, bestellen, Status der eigenen Bestellungen, Gesuche („Ich farme das“) | Katalog mit Suche und Icons, Warenkorb, Merkliste, „Meine Bestellungen“, Empfänger-Charakter wählen, Gesuche, Hilfe auf jeder Seite |
+| **Bankverwalter** | Hinweis bei neuer Bestellung, „Entnehmen“ / „Alle entnehmen“ an der Gildenbank, „Versenden“ / „Alle versenden“ am Briefkasten, neue Mitglieder im Spiel bestätigen, Bankfach aufräumen | Aufträge prüfen, reservieren, ausgeben oder ablehnen, Inventur, Nachkauf-Liste |
 | **Gilden-Admins** | – | Mitglieder und Rollen, Einladungen, Protokoll, System und Updates |
 
 Weitere Eigenschaften:

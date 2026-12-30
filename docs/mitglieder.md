@@ -187,6 +187,16 @@ Im Spiel steht auch **im Tooltip**, wenn jemand einen Gegenstand sucht, zum Beis
 
 ## Hilfe & Feedback
 
+**Hilfe zur aktuellen Seite:** Auf der Website oben auf **„❓ Hilfe“** klicken (am Handy nur das Fragezeichen). Im Spiel auf das **„?“** oben rechts im Banklord-Fenster. Du siehst kurz, was du dort tun kannst.
+
+![Hilfe zur aktuellen Seite: kurze Schritte und der Link zur Anleitung](assets/website-seitenhilfe.webp)
+
+**Noch neu hier?** Auf der Seite „Gildenbank“ zeigt **„Erste Schritte“**, was noch fehlt. Ausgeblendet? Unter **Mehr → Hilfe & Feedback** auf **„Erste Schritte anzeigen“** klicken. Dort findest du auch schnelle Antworten auf häufige Probleme.
+
+![„Erste Schritte“ mit erledigten und offenen Punkten](assets/website-erste-schritte.webp)
+
+### Etwas melden
+
 Etwas klemmt, du hast eine Idee oder möchtest Banklord in deiner Sprache?
 
 | Wo | So geht's |

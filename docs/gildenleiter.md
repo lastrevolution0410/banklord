@@ -163,6 +163,7 @@ Hilft das nicht, schreib uns auf der Website unter **Hilfe & Feedback → Fehler
 
 ## Gut zu wissen
 
+- **Was fehlt noch?** Auf der Seite „Gildenbank“ zeigt **„Erste Schritte“**, was schon erledigt ist. Oben erklärt **„❓ Hilfe“** jede Seite.
 - **Kostenlos:** Banklord ist ein Fanprojekt. Es gibt keine Kosten und kein Abo.
 - **Deine Daten:** Wir speichern nur, was Banklord braucht: E-Mail, Charakternamen, Bestand und Bestellungen. Dein Blizzard-Konto sehen wir nie. Mehr dazu unter [Sicherheit](sicherheit.md).
 - **Updates:** Website, Addon und Companion halten sich selbst aktuell.

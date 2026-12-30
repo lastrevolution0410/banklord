@@ -165,6 +165,7 @@ Still stuck? Write to us on the website under **Help & feedback → Report a bug
 
 ## Good to know
 
+- **What is left to do?** On the “Guild bank” page, **“First steps”** shows what is already done. **“❓ Help”** at the top explains every page.
 - **Free:** Banklord is a fan project. There are no costs and no subscription.
 - **Your data:** we only store what Banklord needs: e-mail, character names, stock and orders. We never see your Blizzard account. More under [Security](sicherheit.en.md).
 - **Updates:** website, addon and Companion keep themselves up to date.

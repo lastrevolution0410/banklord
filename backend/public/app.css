@@ -690,3 +690,17 @@ details.more-box[open]>summary{margin-bottom:6px}
 .wanted-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center;max-width:330px}
 .wanted-qty{width:84px}
 @media(max-width:720px){.wanted-card{grid-template-columns:1fr}.wanted-actions{justify-content:flex-start;max-width:none}.restock-row{grid-template-columns:1fr auto}}
+/* Help on every page, first steps */
+.help-word{font-size:14px}@media(max-width:720px){.help-word{display:none}}
+.page-help{margin:0 0 0 auto;width:min(420px,100vw);max-width:none;height:100dvh;max-height:none;border:0;border-left:2px solid var(--outline);padding:0;background:var(--surface);color:var(--text)}
+.page-help::backdrop{background:#000a}.page-help-box{display:grid;gap:18px;padding:22px}.page-help-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.page-help h3,.page-help h4{margin:0}
+.help-steps{margin:10px 0;padding-left:24px;display:grid;gap:10px;line-height:1.5}.help-tip{padding:12px 14px;border-left:3px solid var(--gold);background:#0004;line-height:1.5}
+.button-link{color:var(--gold);font-weight:700}
+.panel.start-steps{margin-bottom:18px;padding:16px 18px}.start-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.start-head h3{margin:0}.start-head button{margin-left:auto}
+.start-list{list-style:none;counter-reset:s;margin:14px 0 0;padding:0;display:grid;gap:8px}.start-list li{counter-increment:s;display:flex;align-items:center;gap:12px}
+.start-list li::before{content:counter(s);flex:none;width:28px;height:28px;line-height:28px;text-align:center;border-radius:50%;background:#4a3617;color:var(--gold);font-weight:700}.start-list li.done::before{content:"✓";background:#23452c;color:#a9e2b6}
+.start-list li>div{flex:1;display:grid;gap:2px;min-width:0}
+.order-next{margin:10px 0;color:var(--text)}
+.help-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.quick-help{display:grid;gap:8px;margin:10px 0 24px}.quick-help details{border:1px solid var(--outline);border-radius:8px;background:var(--surface);padding:0 14px}.quick-help summary{cursor:pointer;padding:12px 0;font-weight:700}.quick-help p{margin:0 0 14px;line-height:1.55;max-width:760px}
+.terms{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;margin:0 0 14px}.terms dt{color:var(--gold);font-weight:700}.terms dd{margin:0}@media(max-width:720px){.terms{grid-template-columns:1fr}}
+.check-row{display:flex!important;align-items:flex-start;gap:10px}.check-row input{flex:none;width:18px!important;height:18px;min-height:0;margin:2px 0 0}

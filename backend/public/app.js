@@ -133,14 +133,14 @@ function switchGuild(){state.bankSummary=null;
   document.title=(window.BLLang?.text||String)('Gildenbank – '+state.guild.name+' – Banklord');
   $('guildSub').textContent=`${state.guild.realm} · ${game()[0]} · ${roleText(state.guild.role)}`;$('userBadge').textContent='';$('guildSelector').classList.toggle('hidden',state.guilds.length<2&&!state.operator);$('guildSelector').value=String(state.guild.id);renderNewGuildLimit();$('bellBtn').classList.remove('hidden');
   $('adminNavGroup').classList.toggle('hidden',!administrator());$('adminTab').classList.toggle('hidden',!administrator());$('syncTab').classList.toggle('hidden',!manager());$('membersTab').classList.toggle('hidden',state.guild.role!=='admin');$('activityTab').classList.toggle('hidden',!administrator());$('procurementTab').classList.toggle('hidden',!manager());$('ledgerTab').classList.toggle('hidden',!administrator());$('updatesTab').classList.toggle('hidden',state.guild.role!=='admin');$('operatorNavGroup').classList.toggle('hidden',!state.operator);
-  state.itemPage=1;setTab('inventory');loadPersonal().catch(()=>{});loadBankSummary();loadItems().catch(e=>notice('Bestand: '+e.message,true));loadNotifications().catch(()=>{});loadWanted().catch(()=>{});
+  state.itemPage=1;setTab('inventory');loadPersonal().catch(()=>{});loadBankSummary();loadItems().catch(e=>notice('Bestand: '+e.message,true));loadNotifications().catch(()=>{});loadWanted().catch(()=>{});loadStart().catch(()=>{});
 }
 async function initialize(){
   if(location.protocol!=='https:'&&!['localhost','127.0.0.1'].includes(location.hostname))throw Error('HTTPS_REQUIRED');
   const session=await api('/session');state.csrf=session.csrf;state.user=session.user_id;state.demo=Boolean(session.demo);
   $('demoBanner').classList.toggle('hidden',!state.demo);
   const logged=Boolean(state.user);document.body.classList.toggle('is-logged-in',logged);$('loginPage').classList.toggle('hidden',logged);$('workspace').classList.toggle('hidden',!logged);
-  $('logoutBtn').classList.toggle('hidden',!logged);$('userBadge').textContent=logged?'':'Nicht angemeldet';if(!logged){$('bellBtn').classList.add('hidden');$('guildSelector').classList.add('hidden');$('guildTitle').textContent='Banklord';$('guildSub').textContent='Gildenbank · Bestellungen';}
+  $('logoutBtn').classList.toggle('hidden',!logged);$('helpBtn').classList.toggle('hidden',!logged);$('userBadge').textContent=logged?'':'Nicht angemeldet';if(!logged){$('bellBtn').classList.add('hidden');$('guildSelector').classList.add('hidden');$('guildTitle').textContent='Banklord';$('guildSub').textContent='Gildenbank · Bestellungen';}
   const welcome=(location.hash.match(/^#welcome=([a-f0-9]{64})$/)||[])[1];
   if(welcome){$('loginPage').classList.add('hidden');$('workspace').classList.add('hidden');$('welcomePage').classList.remove('hidden');
     $('welcomeForm').onsubmit=async e=>{e.preventDefault();
@@ -506,7 +506,7 @@ function renderItems(){
   const dates=state.items.map(x=>x.observed_at).filter(Boolean).sort();
   const newest=dates.length?new Date(dates[dates.length-1].replace(' ','T')+'Z'):null;
   const displayDate=newest&&!Number.isNaN(newest.getTime())?newest.toLocaleString(webLocale()==='deDE'?'de-DE':'en-US'):null;
-  $('stockFreshness').textContent=displayDate?('Letzte Inventur: '+displayDate+' · Serverbestand, keine Live-Bankabfrage'):'Serverbestand · Kein bestätigter Inventurzeitpunkt';
+  $('stockFreshness').textContent=displayDate?('Letzte Inventur: '+displayDate+' · Seitdem kann sich im Spiel etwas geändert haben.'):'Noch keine Inventur freigegeben.';
   if(!filtered.length){root.append(el('p','muted catalog-empty',state.items.length?'Keine passenden Positionen für diesen Filter auf der aktuellen Seite.':'Noch kein bestätigter Bestand oder keine passenden Gegenstände.'));renderItemDetail();return;}
   for(const item of filtered){
     const card=el('button','catalog-item'+(Number(item.stock_id)===Number(state.selectedStockId)?' selected':''));card.type='button';
@@ -580,12 +580,13 @@ function orderProgress(status){const step={submitted:0,partial:1,reserved:1,part
   if(step===undefined)bar.classList.add('progress-stopped');
   ['Eingereicht','Genehmigt','Ausgegeben'].forEach((label,n)=>bar.append(el('li',step!==undefined&&n<=step?'done':'',label)));return bar;}
 function orderGroup(status){return status==='submitted'?'review':['reserved','partial','partially_fulfilled'].includes(status)?'ready':'done';}
+const ORDER_NEXT={"submitted": "Die Bankverwaltung prüft deine Bestellung. Du musst nichts tun.", "partial": "Ein Teil ist genehmigt und kommt per Post im Spiel. Was fehlt, steht unter „Details“.", "reserved": "Genehmigt. Die Gegenstände kommen per Post im Spiel.", "partially_fulfilled": "Ein Teil ist unterwegs. Der Rest folgt per Post im Spiel.", "fulfilled": "Fertig. Schau im Spiel in deinen Briefkasten.", "rejected": "Abgelehnt. Frag bei Bedarf die Bankverwaltung nach dem Grund."};
 function orderCard(order,adminMode){
   const card=el('article','order-card2');const head=el('div','order-head');const title=el('div');
   title.append(el('div','item-title',(adminMode&&order.display_name?order.display_name+' · ':'')+'Bestellung #'+order.id),el('div','muted',when(order.created_at)+(order.note?' · „'+order.note+'“':'')));
   head.append(title,statusBadge(order.status));if(Number(order.priority)===1&&orderGroup(order.status)!=='done')head.append(el('span','badge badge-bad','Dringend'));if(Number(order.needs_approval)===1&&orderGroup(order.status)!=='done')head.append(el('span','badge badge-wait','Freigabe nötig'));card.append(head);
   if(order.summary)card.append(el('p','order-summary',order.summary));
-  card.append(orderProgress(order.status));
+  card.append(orderProgress(order.status));if(!adminMode&&ORDER_NEXT[order.status])card.append(el('p','order-next',ORDER_NEXT[order.status]));
   const group=orderGroup(order.status);const box=el('div','order-detail hidden');
   const toggle=el('button',adminMode&&group!=='done'?'':'secondary button-sm',adminMode&&group==='review'?'Prüfen & genehmigen':adminMode&&group==='ready'?'Ausgabe bestätigen':'Details');
   toggle.type='button';toggle.onclick=()=>{if(!box.classList.contains('hidden')){box.classList.add('hidden');return;}box.classList.remove('hidden');showOrder(Number(order.id),adminMode,box).catch(e=>notice(e.message,true));};
@@ -786,22 +787,22 @@ async function reviewImport(id,page=1){
 async function loadScanAutomation(){
  const root=$('autoScanControls'),out=$('autoScanStatus');if(!root||!manager())return;
  const cfg=await api(path('scan-automation'));
- out.textContent=cfg.enabled?'Automatische Bestandsverarbeitung ist aktiviert (nur mit eigenem Auto-Token).':'Automatische Bestandsverarbeitung ist derzeit deaktiviert.';
+ out.textContent=cfg.enabled?'Eingeschaltet. Gilt für den PC, der mit dem Automatik-Code verbunden ist.':'Ausgeschaltet. Du gibst jeden Scan selbst frei.';
  root.replaceChildren();
  if(state.guild.role!=='admin')return;
- const info=el('p','muted',cfg.enabled?'Deaktivieren widerruft ALLE Auto-Tokens der Gilde.':'Einmalige Einrichtung: Administratorpasswort, bestätigte Einwilligung und separaten Auto-Token für deinen Companion verwenden.');
- const form=el('form','stack compact');const label=el('label','','Gerätename / Tokenbezeichnung');
+ const info=el('p','muted',cfg.enabled?'Beim Ausschalten werden alle Automatik-Codes der Gilde ungültig. Die PCs müssen danach neu verbunden werden.':'Einmal einrichten: Passwort eingeben, zustimmen, dann den neuen Code im Companion einfügen.');
+ const form=el('form','stack compact');const label=el('label','','Name des PCs');
  const device=el('input');device.value='Gildenbank-PC';device.maxLength=80;label.append(device);
- const pwLabel=el('label','','Administratorkennwort (nur zur erneuten Bestätigung)');const pw=el('input');pw.type='password';pw.required=true;pw.autocomplete='current-password';pwLabel.append(pw);
- const agreeLabel=el('label','');const agree=el('input');agree.type='checkbox';agree.required=true;agree.style.width='auto';agreeLabel.append(agree,document.createTextNode(' Ich akzeptiere, dass ein Vollscan ohne einzelne manuelle Freigabe Bestandsbuchungen auslösen kann. Konflikte bleiben gesperrt.'));
- const btn=el('button',cfg.enabled?'danger':'','');btn.type='submit';btn.textContent=cfg.enabled?'Automatik deaktivieren und Auto-Tokens widerrufen':'Automatik aktivieren & eigenen Companion-Schlüssel erzeugen';
+ const pwLabel=el('label','','Dein Banklord-Passwort (zur Sicherheit)');const pw=el('input');pw.type='password';pw.required=true;pw.autocomplete='current-password';pwLabel.append(pw);
+ const agreeLabel=el('label','');const agree=el('input');agree.type='checkbox';agree.required=true;agreeLabel.className='check-row';agreeLabel.append(agree,document.createTextNode(' Ich bin einverstanden, dass Scans den Bestand ohne meine Freigabe ändern. Auffällige Scans warten weiter auf mich.'));
+ const btn=el('button',cfg.enabled?'danger':'','');btn.type='submit';btn.textContent=cfg.enabled?'Automatische Freigabe ausschalten':'Einschalten und Code erzeugen';
  form.append(info,...(cfg.enabled?[]:[label]),pwLabel,agreeLabel,btn);
  form.onsubmit=async e=>{e.preventDefault();if(!agree.checked||!pw.value)return;
   btn.disabled=true;
   try{const r=await post(path('scan-automation'),{enabled:!cfg.enabled,password:pw.value,label:device.value,confirmation:'AUTOMATISCHER_BANKABGLEICH'});
    pw.value='';const credential=r.automation?.credential;
    if(credential)showConnectCode($('tokenResult'),credential.token,'Neuer Verbindungscode mit automatischer Freigabe – im Companion des Bankverwalters einfügen (ersetzt den bisherigen):');
-   notice(cfg.enabled?'Automatik deaktiviert.':'Automatik aktiviert. Auto-Token im Companion speichern.');await loadScanAutomation();await loadTokens();
+   notice(cfg.enabled?'Automatik deaktiviert.':'Eingeschaltet. Jetzt den Code im Companion einfügen.');await loadScanAutomation();await loadTokens();
   }catch(err){notice('Automatikkonfiguration fehlgeschlagen: '+err.message,true);}finally{pw.value='';btn.disabled=false;}
  };
  root.append(form);
@@ -1512,3 +1513,62 @@ $('wantedFilter').addEventListener('click',e=>{const b=e.target.closest('button'
 $('wantedForm').onsubmit=e=>{e.preventDefault();wantedDo(async()=>{
   await post(path('wanted'),{item:$('wantedItem').value.trim(),quantity:Number($('wantedQty').value),note:$('wantedNote').value.trim(),for_bank:$('wantedBank').checked});
   $('wantedForm').reset();$('wantedBank').checked=false;await loadWanted();},'Gesuch eingetragen. Die Gilde kann es jetzt sehen.');};
+
+// Help for the page that is open right now (question mark in the top bar).
+const PAGE_HELP={
+ inventory:[["Suche oder Kategorie nutzen und den Gegenstand anklicken.","Menge wählen und auf „In den Warenkorb“ klicken.","Zum Warenkorb wechseln und absenden."],"Die grüne Zahl zeigt, wie viel du bestellen kannst. Liegt etwas nicht in der Bank? Dann hilft „Gesuche“.",["mitglieder#bestellen-auf-der-website","mitglieder.en#ordering-on-the-website"]],
+ cart:[["Mengen prüfen.","Wenn du magst, eine Notiz dazuschreiben.","Absenden. Danach findest du alles unter „Meine Bestellungen“."],"Erst nach dem Absenden sieht die Bankverwaltung deine Bestellung.",["mitglieder#bestellen-auf-der-website","mitglieder.en#ordering-on-the-website"]],
+ orders:[["Eingereicht: Die Bankverwaltung prüft deine Bestellung.","Genehmigt: Die Gegenstände sind für dich vorgemerkt.","Ausgegeben: Schau im Spiel in deinen Briefkasten."],"Du musst nichts tun, während du wartest. Unter „Details“ kannst du eine offene Bestellung stornieren.",["mitglieder#was-passiert-nach-der-bestellung","mitglieder.en#what-happens-after-ordering"]],
+ wanted:[["Suchst du etwas? Gegenstand und Menge oben eintragen.","Willst du helfen? Beim Gesuch auf „Ich farme das“ klicken.","Gefarmtes in die Gildenbank legen und als abgegeben melden."],"Übernimm ruhig nur einen Teil. Den Rest können andere farmen.",["mitglieder#gesuche-wer-farmt-was","mitglieder.en#wanted-who-farms-what"]],
+ favorites:[["In der Gildenbank einen Gegenstand anklicken.","Auf „Merken“ oder „Wunschliste“ klicken.","Hier wiederfinden und schneller bestellen."],"Bestellst du oft dasselbe? Speichere den Warenkorb als Vorlage.",["mitglieder","mitglieder.en"]],
+ account:[["Setup herunterladen und auf dem Spiele-PC installieren.","WoW starten und im Spiel einmal /reload eingeben.","Im Companion auf „Verbinden“ klicken."],"Nur bestellen über die Website? Dann brauchst du nichts zu installieren, nur deinen Charakternamen.",["mitglieder#einmal-einrichten","mitglieder.en#set-up-once"]],
+ notifications:[["Hier stehen Neuigkeiten zu deinen Bestellungen und Gesuchen."],"Die Zahl an der Glocke zeigt, was du noch nicht gelesen hast.",["mitglieder#was-passiert-nach-der-bestellung","mitglieder.en#what-happens-after-ordering"]],
+ help:[["Oben die passende Anleitung öffnen.","Bei „Schnelle Hilfe“ das Problem anklicken.","Nichts dabei? Unten eine Meldung schicken."],"Auf jeder Seite öffnet das Fragezeichen oben die passende Hilfe.",["faq","faq.en"]],
+ admin:[["Bestellung öffnen, prüfen und genehmigen oder ablehnen.","Im Spiel die Gildenbank öffnen und auf „Alle entnehmen“ klicken.","Am Briefkasten auf „Alle versenden“ klicken."],"Was du im Spiel verschickst, bucht Banklord selbst. Auf der Website musst du dann nichts mehr bestätigen.",["bankverwalter#kurz-dein-alltag-in-3-schritten","bankverwalter.en#in-short-your-routine-in-3-steps"]],
+ sync:[["Im Spiel die Gildenbank öffnen und kurz warten.","Im Spiel /reload eingeben. Der Companion lädt den Stand hoch.","Hier prüfen und freigeben. Erst dann gilt der neue Bestand."],"Kommt kein Scan an? Prüfe, ob der Companion läuft und verbunden ist.",["gildenleiter#schritt-4-die-gildenbank-zum-ersten-mal-einlesen","gildenleiter.en#step-4-read-the-guild-bank-for-the-first-time"]],
+ procurement:[["Für wichtige Gegenstände einen Mindestbestand festlegen.","Fällt der Vorrat darunter, steht er unter „Was fehlt?“.","Einkaufen oder mit „Als Gesuch“ die Gilde fragen."],"Was die Gilde oft braucht, zeigt das Kassenbuch.",["bankverwalter#was-wird-am-meisten-gebraucht","bankverwalter.en#what-is-used-most"]],
+ ledger:[["Oben zwischen Gold und Gegenständen wählen.","Rechts sehen, was am meisten gebraucht wird.","Bei Bedarf als CSV herunterladen."],"Das Kassenbuch füllt sich, wenn die Bankverwaltung im Spiel die Gildenbank öffnet.",["bankverwalter#kassenbuch-bankwert-und-discord","bankverwalter.en#cash-book-bank-value-and-discord"]],
+ members:[["Rolle wählen und Einladung erzeugen.","Den Link an das neue Mitglied schicken.","Charaktere bestätigen, die unter „Wartet auf dich“ stehen."],"Für Helfer an der Gildenbank ist „Bankverwalter“ die richtige Rolle.",["bankverwalter#neuen-bankverwalter-ernennen","bankverwalter.en#appointing-a-new-bank-manager"]],
+ activity:[["Hier steht, wer was wann getan hat.","Mit den Filtern die Liste verkürzen."],"Das Protokoll dient nur zum Nachsehen. Du kannst hier nichts kaputt machen.",["bankverwalter#auf-der-website","bankverwalter.en#on-the-website"]],
+ updates:[["Prüfen, ob die Spielversion stimmt.","Wenn gewünscht, Discord verbinden und die Meldungen ankreuzen.","Bei den PCs sehen, ob alles aktuell ist."],"Updates kommen von selbst. Du musst nichts herunterladen.",["bankverwalter#kassenbuch-bankwert-und-discord","bankverwalter.en#cash-book-bank-value-and-discord"]]};
+function openPageHelp(){
+  const h=PAGE_HELP[state.tab]||PAGE_HELP.help,view=$('view'+state.tab[0].toUpperCase()+state.tab.slice(1));
+  const name=view?.querySelector('h2')?.textContent||'Gildenbank';
+  const list=el('ol','help-steps');for(const s of h[0])list.append(el('li','',s));
+  const link=el('a','button-link','Ausführliche Anleitung mit Bildern');link.href='/api/v1/docs/'+h[2][webLocale()==='enUS'?1:0];link.target='_blank';link.rel='noopener';
+  $('pageHelpTitle').textContent=name;$('pageHelpBody').replaceChildren(el('h4','','So geht es'),list,el('p','help-tip',h[1]),link);
+  $('pageHelpMore').classList.toggle('hidden',state.tab==='help');$('pageHelp').showModal();
+}
+$('helpBtn').onclick=openPageHelp;$('pageHelpClose').onclick=()=>$('pageHelp').close();
+$('pageHelp').onclick=e=>{if(e.target===$('pageHelp'))$('pageHelp').close();};
+$('pageHelpMore').onclick=()=>{$('pageHelp').close();setTab('help');};
+// First steps: a short checklist until everything is set up (or hidden by the user).
+const startKey=()=>'bl.start.'+state.user+'.'+state.guild.id;
+async function loadStart(force){
+  const box=$('startSteps');box.classList.add('hidden');if(!state.guild||state.demo)return;
+  try{if(force)localStorage.removeItem(startKey());else if(localStorage.getItem(startKey()))return;}catch(_e){}
+  const guildId=state.guild.id,steps=[];
+  if(manager()){
+    const [tk,it]=await Promise.all([api(path('bridge-tokens')),api(path('items')+'?q=&page=1&show_empty=1&locale='+encodeURIComponent(webLocale()))]);
+    steps.push([tk.tokens.some(x=>!x.revoked_at),'Spiele-PC verbinden','Setup installieren, dann im Companion auf „Verbinden“ klicken.','account'],
+      [it.items.some(x=>x.observed_at),'Gildenbank einlesen','Im Spiel die Gildenbank öffnen, /reload eingeben, hier freigeben.','sync']);
+    if(state.guild.role==='admin'){const m=await api(path('members'));steps.push([m.members.length>1,'Mitglieder einladen','Einladung erzeugen und den Link verschicken.','members']);}
+  }else{
+    const [c,o]=await Promise.all([api(path('characters')),api(path('orders'))]);
+    steps.push([c.characters.length>0,'Charakter eintragen','Damit die Bankverwaltung weiß, an wen die Post geht.','account'],
+      [o.orders.some(x=>Number(x.user_id)===Number(state.user)),'Zum ersten Mal bestellen','Unten einen Gegenstand anklicken und in den Warenkorb legen.','inventory']);
+  }
+  if(Number(state.guild?.id)!==Number(guildId))return;
+  const done=steps.filter(s=>s[0]).length;
+  const hide=()=>{try{localStorage.setItem(startKey(),'1');}catch(_e){}box.classList.add('hidden');};
+  if(done===steps.length&&!force){hide();return;}
+  const head=el('div','start-head'),x=el('button','secondary button-sm','Ausblenden');x.type='button';x.onclick=hide;
+  head.append(el('h3','','Erste Schritte'),el('span','badge badge-'+(done===steps.length?'done':'wait'),`${done} von ${steps.length} erledigt`),x);
+  const list=el('ol','start-list');
+  for(const [ok,title,text,tab] of steps){const li=el('li',ok?'done':'');li.append(add(el('div'),el('strong','',title),el('span','muted',text)));
+    if(ok)li.append(el('span','badge badge-done','Erledigt'));
+    else if(tab!=='inventory'){const b=el('button','button-sm','Öffnen');b.type='button';b.onclick=()=>setTab(tab);li.append(b);}
+    list.append(li);}
+  box.replaceChildren(head,list);box.classList.remove('hidden');
+}
+$('showStart').onclick=()=>{setTab('inventory');loadStart(true).catch(e=>notice(e.message,true));};

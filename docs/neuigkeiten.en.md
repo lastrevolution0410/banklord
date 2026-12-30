@@ -20,6 +20,14 @@ Ideas without a fixed date. Send wishes via **Help & feedback → Suggest an ide
 
 ## Done
 
+### 1.15 – Help on every page (30 Dec 2026)
+- **Help button:** “❓ Help” at the top of every page explains in a few steps what you can do there and links to the right guide. In game, use the “?” in the Banklord window.
+- **First steps:** new members, bank managers and admins see at a glance what is left to set up.
+- **Orders** now tell you what happens next and whether you have to do anything.
+- **Quick help:** answers to common problems and important terms under More → Help & Feedback.
+- **Plainer language:** inventory scans and auto-approval explained without jargon.
+- The [guides](README.en.md) have a new “I want to …” overview. Addon 0.19.0.
+
 ### 1.14 – Wanted board (30 Dec 2026)
 - **Wanted board:** members add what they need and the guild bank does not have. Others take over an amount with “I'll farm this” and mark it as handed in. On the website, in game (new tab) and optionally in Discord (switch it on under Settings). [How it works](mitglieder.en.md#wanted-who-farms-what)
 - **“Wanted” in tooltips:** while farming, the item itself tells you when someone needs it.

@@ -20,6 +20,14 @@ Ideen ohne festen Termin. Wünsche gern über **Hilfe & Feedback → Idee vorsch
 
 ## Fertig
 
+### 1.15 – Hilfe auf jeder Seite (30.12.2026)
+- **Hilfe-Knopf:** Oben auf jeder Seite erklärt „❓ Hilfe“ in wenigen Schritten, was du dort tun kannst, und führt zur passenden Anleitung. Im Spiel gibt es dafür das „?“ im Banklord-Fenster.
+- **Erste Schritte:** Neue Mitglieder, Bankverwalter und Admins sehen auf einen Blick, was noch einzurichten ist.
+- **Bestellungen** sagen jetzt dazu, wie es weitergeht und ob du etwas tun musst.
+- **Schnelle Hilfe:** Antworten auf häufige Probleme und wichtige Begriffe unter Mehr → Hilfe & Feedback.
+- **Einfachere Sprache:** Inventur und automatische Freigabe ohne Fachwörter erklärt.
+- Die [Anleitungen](README.md) haben eine neue Übersicht „Ich will …“. Addon 0.19.0.
+
 ### 1.14 – Gesuche (30.12.2026)
 - **Gesuche:** Mitglieder tragen ein, was sie brauchen und was nicht in der Gildenbank liegt. Andere übernehmen eine Menge mit „Ich farme das“ und melden sie als abgegeben. Auf der Website, im Spiel (neuer Reiter) und auf Wunsch in Discord (unter Einstellungen einschalten). [So geht's](mitglieder.md#gesuche-wer-farmt-was)
 - **„Gesucht“ im Tooltip:** Beim Farmen steht direkt am Gegenstand, wenn ihn jemand braucht.

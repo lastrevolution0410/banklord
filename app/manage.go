@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const setupVersion = "1.14.0"
+const setupVersion = "1.15.0"
 const bundledCompanionVersion = "0.16.0"
 
 // ComponentStatus is a read-only inspection. Installation decisions are derived anew on POST.

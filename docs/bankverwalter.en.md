@@ -126,6 +126,8 @@ Only mails Banklord prepared itself count as issued. If you change the subject, 
 
 Partial stacks are merged, then everything is sorted by type, quality and name. **Nothing is withdrawn.** A second click stops it, as does switching tabs or closing the bank. Your guild rank needs rights for the tab.
 
+> **Not sure what a page does?** Click **“❓ Help”** at the top of the website or the **“?”** in game. Admins and bank managers also see **“First steps”** under “Guild bank” until everything is set up.
+
 ---
 
 ## Several bank managers

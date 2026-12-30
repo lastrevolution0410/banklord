@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/neuigkeiten.en.md"><img alt="Version" src="https://img.shields.io/badge/Version-1.14.0-green"></a>
+  <a href="docs/neuigkeiten.en.md"><img alt="Version" src="https://img.shields.io/badge/Version-1.15.0-green"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-CC%20BY--NC--ND%204.0%20%2B%20self--hosting-blue"></a>
   <img alt="WoW" src="https://img.shields.io/badge/WoW-Classic%20%C2%B7%20Anniversary%20%C2%B7%20MoP%20%C2%B7%20Forever%20%C2%B7%20Retail-orange">
 </p>
@@ -40,7 +40,7 @@ No Blizzard login, no game passwords, no bots: Banklord only reads what the addo
 
 | For whom | In game (addon) | In the browser (website) |
 |---|---|---|
-| **Members** | Search the stock, cart, order, status of your own orders | Catalog with search and icons, cart, wish list, “My orders”, choose the recipient character |
+| **Members** | Search the stock, cart, order, status of your own orders, wanted board (“I'll farm this”) | Catalog with search and icons, cart, wish list, “My orders”, choose the recipient character, wanted board, help on every page |
 | **Bank managers** | Notice on new orders, “Withdraw” / “Withdraw all” at the guild bank, “Send” / “Send all” at the mailbox, confirm new members in game | Review, reserve, issue or reject orders, inventory, restock list |
 | **Guild admins** | – | Members and roles, invitations, log, system and updates |
 

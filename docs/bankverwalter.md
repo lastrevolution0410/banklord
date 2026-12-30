@@ -124,6 +124,8 @@ Nur Briefe, die Banklord selbst vorbereitet hat, zählen als Ausgabe. Änderst d
 
 Halbe Stapel werden zusammengelegt, danach wird nach Art, Seltenheit und Name sortiert. Es wird **nichts entnommen**. Ein zweiter Klick hält an, ebenso Fachwechsel oder Schließen der Bank. Dein Gildenrang braucht Rechte für das Fach.
 
+> **Nicht sicher, was eine Seite macht?** Auf der Website oben **„❓ Hilfe“** oder im Spiel das **„?“** anklicken. Admins und Bankverwalter sehen unter „Gildenbank“ außerdem **„Erste Schritte“**, bis alles eingerichtet ist.
+
 ---
 
 ## Mehrere Bankverwalter

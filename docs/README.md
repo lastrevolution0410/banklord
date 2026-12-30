@@ -12,6 +12,19 @@ Wähle aus, wer du bist:
 | **Betreiber** eines eigenen Servers | [Selbst hosten](selbst-hosten.md) |
 | **Entwickler** | [Entwicklung](entwicklung.md) |
 
+**Oder direkt zum Ziel:**
+
+| Ich will … | So geht's |
+|---|---|
+| Banklord einrichten | [Einmal einrichten](mitglieder.md#einmal-einrichten) |
+| etwas bestellen | [Im Spiel](mitglieder.md#bestellen-im-spiel) oder [auf der Website](mitglieder.md#bestellen-auf-der-website) |
+| wissen, wo meine Bestellung bleibt | [Was passiert nach der Bestellung?](mitglieder.md#was-passiert-nach-der-bestellung) |
+| etwas suchen oder für andere farmen | [Gesuche](mitglieder.md#gesuche-wer-farmt-was) |
+| Bestellungen ausgeben | [Dein Alltag in 3 Schritten](bankverwalter.md#kurz-dein-alltag-in-3-schritten) |
+| die Gildenbank sortieren | [Bankfach aufräumen](bankverwalter.md#bankfach-aufräumen) |
+| jemanden zum Bankverwalter machen | [Neuen Bankverwalter ernennen](bankverwalter.md#neuen-bankverwalter-ernennen) |
+| ein Problem lösen | [Fehlerhilfe](installation.md#fehlerhilfe) oder [Häufige Fragen](faq.md) |
+
 Für alle:
 
 - [Installation und Fehlerhilfe](installation.md): was auf dem PC landet, Windows-Warnung, Updates, Deinstallation
