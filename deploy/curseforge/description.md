@@ -8,12 +8,13 @@
 
 - **See the guild bank anywhere:** search, categories, sorting by name, stock, quality and level. A bank manager shares the scan once, your addon receives it by itself.
 - **Item tooltips** show how many the guild bank has, and whether someone in the guild is looking for the item.
-- **Cart and orders:** pick items, send the cart to a bank manager.
+- **Cart and orders:** pick items and submit. The order finds a bank manager by itself, even if nobody is online right now, and you see every step.
 - **Wanted board:** ask for items the bank does not have, or farm for others.
 
 ## For bank managers
 
-- **Automatic scan** of all tabs when you open the guild bank.
+- **Automatic scan** of all tabs when you open the guild bank. You choose which tabs the guild may see.
+- **Order requests** with one click: accept, decline or later.
 - **Take out all, send all:** prepares open orders at the bank and at the mailbox. You confirm every mail.
 - **Several managers, no double deliveries:** the addon reserves orders between managers.
 - **Tidy tab:** merges stacks and sorts the open bank tab.
@@ -25,18 +26,18 @@ One download for Retail, Mists Classic, Burning Crusade Classic, Classic Era and
 
 ## What works without a website?
 
-Scanning, the shared stock, search, tooltips, the cart and tidying work with the addon alone. Placing orders with status, the wanted board and the manager tools need your guild's free Banklord website. A guild can run its own; everything about it is on the project page at the bottom.
+Stock, search, tooltips, orders with status, taking out, mailing and tidying work with the addon alone. The wanted board, the cash book history, statistics and ordering from a browser or phone need your guild's free Banklord website. A guild can run its own; everything about it is on the project page at the bottom.
 
 ## First steps
 
 1. Type `/banklord` or click the coin button at the minimap.
-2. Bank managers: open the guild bank, wait for the scan, answer the question about sharing with **Yes**.
+2. Bank managers: open the guild bank, wait for the scan, tick the tabs the guild may see and click **Share**.
 3. Members: the stock appears by itself within a few minutes.
 4. Click **?** at the top right of the window for help with the current tab.
 
 ## Privacy
 
-The addon talks only to other Banklord users in your guild. The stock is shared only after a bank manager agreed. Everyone in the guild with Banklord can then see it, including tabs their rank cannot open. No data is sent to the author.
+The addon talks only to other Banklord users in your guild. The stock is shared only after a bank manager chose the tabs; unticked tabs are not sent. Orders are whispered between you and the bank manager. No data is sent to the author.
 
 ## Good to know
 
@@ -50,9 +51,9 @@ The shared stock is as recent as the last scan, not live. Transfers wait while y
 
 - **Für alle:** Bestand durchsuchen, Anzeige im Tooltip, Warenkorb, Gesuche („Wer farmt was?“).
 - **Für die Bankverwaltung:** automatischer Scan, „Alle entnehmen“, „Alle versenden“, Absprache zwischen mehreren Verwaltern, Fach aufräumen, Kassenbuch.
-- **Ohne Website** gehen Scan, geteilter Bestand, Suche, Tooltips, Warenkorb und Aufräumen. Bestellungen mit Status, Gesuche und die Ausgabe brauchen die kostenlose Banklord-Website der Gilde.
-- **So geht's:** `/banklord` eingeben. Bankverwalter öffnen die Gildenbank und beantworten die Frage zum Teilen mit „Ja“. Bei allen anderen erscheint der Bestand von selbst.
-- **Datenschutz:** Geteilt wird erst nach Zustimmung und nur in der Gilde. Dann sehen alle mit Banklord auch Fächer, die ihr Rang nicht öffnen darf.
+- **Ohne Website** gehen Bestand, Suche, Tooltips, Bestellungen mit Status, Entnehmen, Versenden und Aufräumen. Gesuche, Kassenbuch-Verlauf, Statistik und Bestellen am Handy brauchen die kostenlose Banklord-Website der Gilde.
+- **So geht's:** `/banklord` eingeben. Bankverwalter öffnen die Gildenbank und wählen die Fächer aus, die alle sehen dürfen, und klicken auf „Teilen“. Bei allen anderen erscheint der Bestand von selbst.
+- **Datenschutz:** Geteilt werden nur die Fächer, die ein Bankverwalter auswählt, und nur in der Gilde.
 
 ---
 

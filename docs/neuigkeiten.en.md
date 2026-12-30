@@ -20,6 +20,13 @@ Ideas without a fixed date. Send wishes via **Help & feedback → Suggest an ide
 
 ## Done
 
+### 1.17 – Ordering without a website (30 Dec 2026)
+- **Everything in game:** without the Companion your order goes by itself to the next bank manager who is online. They accept with one click and you see every step in the cart. This also works in guilds without any website. [More](bankverwalter.en.md#order-requests-in-game)
+- **Choose the tabs:** when sharing the stock you decide which bank tabs the guild sees. The officer tab stays private if you untick it. [How it works](bankverwalter.en.md#sharing-the-stock-in-game)
+- **Please choose once more:** if you already shared in 1.16, you are asked for the tabs after the next scan.
+- **Own data addon:** the Companion now writes into “Banklord_Data”. Order status and connection stay, no matter which app updates the addon. Please keep both addons enabled.
+- Only the guild leader, officers and bank managers are asked. Addon 0.21.0, Companion 0.17.0.
+
 ### 1.16 – Stock right in the game (30 Dec 2026)
 - **Bank stock for everyone:** once a bank manager agrees, the whole guild sees the stock in game, even without website and Companion. [How it works](bankverwalter.en.md#sharing-the-stock-in-game)
 - **More reliable messages:** when WoW throttles addon messages they are no longer lost. A reservation between bank managers only counts once the message has really left.

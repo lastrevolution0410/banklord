@@ -32,8 +32,8 @@ final class IngameOrders {
               || !is_string($char) || strlen($char)>80 || preg_match('/[|\x00-\x1f\x7f]/',$char)
               || !is_string($note) || strlen($note)>200 || preg_match('/[|\x00-\x1f\x7f]/',$note)
               || !is_int($at) || $at<time()-30*86400 || $at>time()+86400
-              || (isset($row['urgent']) && !is_bool($row['urgent']))) throw new \InvalidArgumentException('OUTBOX_ROW_INVALID');
-            $out[]=['client_key'=>$key,'code'=>$code,'character'=>$char,'note'=>$note,'guild'=>self::tag($row),'urgent'=>($row['urgent']??false)===true];
+              || (isset($row['urgent']) && !is_bool($row['urgent'])) || (isset($row['via']) && !is_bool($row['via']))) throw new \InvalidArgumentException('OUTBOX_ROW_INVALID');
+            $out[]=['client_key'=>$key,'code'=>$code,'character'=>$char,'note'=>$note,'guild'=>self::tag($row),'urgent'=>($row['urgent']??false)===true,'via'=>($row['via']??false)===true];
         }
         return $out;
     }
@@ -75,7 +75,12 @@ final class IngameOrders {
         $orders=new Orders($this->db);$results=[];
         $find=$this->db->prepare("SELECT gs.id FROM guild_stock gs JOIN items i ON i.id=gs.item_id
             WHERE gs.guild_id=? AND i.wow_item_id=? AND i.variant_key=?");
+        $role=$this->db->prepare("SELECT role FROM guild_memberships WHERE guild_id=? AND user_id=? AND status='active'");
+        $role->execute([$guild,$user]);$manager=in_array($role->fetchColumn(),['admin','officer','bank_manager'],true);
         foreach ($entries as $entry) {
+            // Accepted in game for a guild mate without Companion: managers only, and
+            // that character is never linked to the manager's account.
+            if ($entry['via'] && !$manager) {$results[$entry['client_key']]=['error'=>'FORBIDDEN'];continue;}
             $lines=[];$missing=false;
             foreach (explode('|',substr($entry['code'],4)) as $part) {
                 [$itemId,$qty,$variant]=explode(',',$part,3);
@@ -90,7 +95,7 @@ final class IngameOrders {
                 $results[$entry['client_key']]=['order_id'=>$id];
                 if ($entry['character']!=='') {
                     $this->db->prepare('UPDATE orders SET recipient=? WHERE id=? AND recipient IS NULL')->execute([$entry['character'],$id]);
-                    $this->rememberCharacter($guild,$user,$entry['character']);
+                    if (!$entry['via']) $this->rememberCharacter($guild,$user,$entry['character']);
                 }
             } catch (DomainError $e) {
                 $results[$entry['client_key']]=['error'=>$e->getMessage()];

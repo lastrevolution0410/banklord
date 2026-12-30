@@ -710,6 +710,7 @@ for i=1,6 do
   r:SetScript('OnLeave',function()if GameTooltip then GameTooltip:Hide()end end)
   r:SetScript('OnClick',function(self)
     if self.row and self.row.failure then A:DismissOrderFailures();A:RefreshUI()
+    elseif self.row and self.row.game then A:CancelGameOrder(self.row.game)
     elseif self.row and self.row.order and A:IsCancellable(self.row.order) then A:CancelOwnOrder(self.row.order.id) end
   end)
   orderRows[i]=r
@@ -791,20 +792,14 @@ tooltipOption:SetScript('OnClick',function(self)
 end)
 text(advanced,'GameFontHighlightSmall',29,-152,920,
   'Hintergrund – aus: durchsichtig, an: dunkle Fläche (besser lesbar).   Tooltips – zeigt „Gildenbank: 20“ beim Überfahren eines Gegenstands.',COLORS.muted)
-do
-  local share=CreateFrame('CheckButton','BanklordShareCheckbox',advanced,'UICheckButtonTemplate')
-  share:SetPoint('TOPLEFT',advanced,'TOPLEFT',28,-172);share:SetSize(28,28)
-  local caption=advanced:CreateFontString(nil,'OVERLAY','GameFontHighlight')
-  caption:SetPoint('LEFT',share,'RIGHT',11,0);caption:SetText(A:Tr('Meinen Bank-Scan im Spiel mit der Gilde teilen'));track(caption,'Meinen Bank-Scan im Spiel mit der Gilde teilen')
-  share:SetScript('OnShow',function(self) self:SetChecked(A.db and A:StockSharing()==true) end)
-  share:SetScript('OnClick',function(self) A:SetStockSharing(self:GetChecked()==true) end)
-end
+push(advanced,'Geteilte Fächer wählen',28,-170,210,28,function() A:ChooseSharedTabs() end)
+advanced.shareState=text(advanced,'GameFontHighlightSmall',254,-178,690,'',COLORS.bright)
 text(advanced,'GameFontNormal',26,-208,900,'Sprache und Minikarte',COLORS.gold)
 text(advanced,'GameFontHighlightSmall',26,-230,924,
   'Sprache: /banklord lang de, /banklord lang en oder /banklord lang auto.   Minikarten-Knopf ein/aus: /banklord minimap',COLORS.muted)
-text(advanced,'GameFontNormal',26,-270,900,'Warenkorb ohne Companion übergeben',COLORS.gold)
+text(advanced,'GameFontNormal',26,-270,900,'Warenkorb an einen bestimmten Spieler schicken',COLORS.gold)
 text(advanced,'GameFontHighlightSmall',26,-292,924,
-  'Wer keinen Companion hat, kann seinen Warenkorb im Reiter „Warenkorb“ an einen Mitspieler schicken, der ihn hochlädt. Hier siehst du, was angekommen oder unterwegs ist.',COLORS.muted)
+  'Brauchst du normalerweise nicht: Bestellungen finden ihre Bankverwaltung von selbst. Hier siehst du, was du mit „An Spieler“ verschickt oder bekommen hast.',COLORS.muted)
 local peerStatus=text(advanced,'GameFontHighlightSmall',27,-336,700,'',COLORS.bright)
 push(advanced,'Eingänge anzeigen',28,-366,192,30,function()A:ShowPeerInbox()end)
 push(advanced,'Ausgänge anzeigen',234,-366,192,30,function()A:ShowPeerOutbox()end)
@@ -821,6 +816,7 @@ ob.state:SetJustifyH('RIGHT')
 text(bank,'GameFontHighlightSmall',22,-46,960,
   'So geht es:   1. Gildenbank öffnen » „Alle entnehmen“     2. Briefkasten öffnen » „Alle versenden“     3. Briefkasten schließen » „Jetzt übertragen“',COLORS.muted)
 ob.size=9
+ob.ask=push(bank,'Anfragen',150,-11,170,26,function() A:ShowOrderRequest() end)
 local cols={{'Nr.',26,46},{'Empfänger',78,140},{'Gegenstände',226,260},{'Status',496,236}}
 for _,c in ipairs(cols) do text(bank,'GameFontNormalSmall',c[2],-74,c[3],c[1],COLORS.gold) end
 backdrop(bank,22,-90,958,1,.59,.47,.23,.8)
@@ -1136,7 +1132,10 @@ function A:RefreshUI()
   backgroundOption:SetChecked(self.db.settings and self.db.settings.solidBackground==true or false)
   local scan=latestScan()
   refreshGuildTitle()
-  fitText(subtitle,scan and scan.shared and A:Tr('Bankbestand vom %s, geteilt von %s'):format(snapshotTime(scan),tostring(scan.sharedBy or '?')) or scan and
+  local loading=self:StockProgress()
+  local left=scan and scan.shared and #(scan.hiddenTabs or '') or 0
+  fitText(subtitle,loading and A:Tr('Neuer Bankbestand wird empfangen: %d %%'):format(loading) or
+    scan and scan.shared and A:Tr('Bankbestand vom %s, geteilt von %s'):format(snapshotTime(scan),tostring(scan.sharedBy or '?'))..(left>0 and A:Tr(' (%d Fächer nicht geteilt)'):format(left) or '') or scan and
     A:Tr('Letzte Inventur: %s   |   %s/%s Fächer'):format(snapshotTime(scan),tostring(scan.scannedTabs or '?'),tostring(scan.totalTabs or '?')) or
     A:Tr('Noch kein Bankbestand. Er kommt von selbst, sobald jemand aus der Gilde ihn teilt, oder wenn du die Gildenbank öffnest.'),775,104)
   local cartRows,positions,units=cartInfo()
@@ -1151,7 +1150,7 @@ function A:RefreshUI()
   for i,key in ipairs(shown) do tabs[key]:ClearAllPoints();tabs[key]:SetPoint('TOPLEFT',window,'TOPLEFT',18+(i-1)*(TAB_W+gap),-72);tabs[key]:Show() end
   if not manager then tabs.bank:Hide() end
   if manager then
-    local open=#self:OpenManageOrders()
+    local open=#self:OpenManageOrders()+#self:OrderRequests()
     fitText(tabs.bank.caption,open>0 and A:Tr('Aufträge (%d)'):format(open) or A:Tr('Aufträge'),TAB_W-19)
   end
   for key,panel in pairs(panels) do if key==active then panel:Show()else panel:Hide()end end
@@ -1246,20 +1245,22 @@ function A:RefreshUI()
       if row then r.title:SetText(row.title);r.status:SetText(row.status);r:Show() else r:Hide() end
     end
     if #orders==0 then
-      orderEmpty:SetText((hidden or 0)>0 and A:Tr('Keine offenen Bestellungen.') or A:Tr('Noch keine Bestellungen.\n\nWarenkorb füllen und unten auf „Bestellung absenden“ klicken. Der Companion überträgt sie nach /reload oder Logout.'))
+      orderEmpty:SetText((hidden or 0)>0 and A:Tr('Keine offenen Bestellungen.') or not A:OrdersViaWebsite() and A:Tr('Noch keine Bestellungen.\n\nWarenkorb füllen und unten auf „Bestellung absenden“ klicken. Sie geht im Spiel direkt an eure Bankverwaltung.') or A:Tr('Noch keine Bestellungen.\n\nWarenkorb füllen und unten auf „Bestellung absenden“ klicken. Der Companion überträgt sie nach /reload oder Logout.'))
       orderEmpty:Show()
     else orderEmpty:Hide() end
     orderStamp.all:SetChecked(A.db and A.db.showAllOrders and true or false)
     orderStamp.allText:SetText(A.db and A.db.showAllOrders and A:Tr('Erledigte zeigen') or A:Tr('Erledigte zeigen (%d ausgeblendet)'):format(hidden or 0))
     local canCancel=false
-    for i=1,#orderRows do local o=orders[i] and orders[i].order; if o and A:IsCancellable(o) then canCancel=true end end
+    for i=1,#orderRows do local o=orders[i] and orders[i].order; if orders[i] and orders[i].game and orders[i].open then canCancel=true end; if o and A:IsCancellable(o) then canCancel=true end end
     orderStamp.hint:SetText(canCancel and A:Tr('Rechtsklick auf eine Bestellung: stornieren') or '')
-    orderStamp:SetText(stamp and A:Tr('Serverstand: %s'):format(stamp) or A:Tr('Serverstand: noch keiner (Companion?)'))
+    orderStamp:SetText(not A:OrdersViaWebsite() and A:Tr('Bestellungen laufen direkt im Spiel') or stamp and A:Tr('Serverstand: %s'):format(stamp) or A:Tr('Serverstand: noch keiner (Companion?)'))
     if positions==0 then submitButton:Disable() else submitButton:Enable() end
   elseif active=='bank' then
     local bankOpen=self:IsGuildBankOpen()
     local place=self.mailOpen and A:Tr('Briefkasten geöffnet') or bankOpen and A:Tr('Gildenbank geöffnet') or A:Tr('Gildenbank geschlossen')
     ob.state:SetText(place..'   ·   '..(scan and A:Tr('Bestand vom %s'):format(snapshotTime(scan)) or A:Tr('Noch kein Scan')))
+    local asks=#self:OrderRequests()
+    if asks>0 then fitText(ob.ask.caption,A:Tr('Neue Anfragen: %d'):format(asks),150);ob.ask:Show() else ob.ask:Hide() end
     local orders=self:OpenManageOrders()
     ob.offset=math.max(0,math.min(ob.offset,math.max(0,#orders-1)))
     ob.offset=ob.offset-(ob.offset%ob.size)
@@ -1300,6 +1301,10 @@ function A:RefreshUI()
   elseif active=='feedback' then
     refreshFeedback()
   elseif active=='advanced' then
+    local rec=self:StockSharing()
+    local own=rec and self:OwnStockScan()
+    advanced.shareState:SetText(rec==nil and A:Tr('Bankbestand im Spiel teilen: noch nicht ausgewählt') or not rec and A:Tr('Bankbestand im Spiel teilen: aus')
+      or A:Tr('Bankbestand im Spiel teilen: an, %d Fächer ausgenommen'):format(#(own and (self:HiddenStockTabs(own)) or rec.hidden or '')))
     peerStatus:SetText(A:Tr('Eingänge: %d   ·   Ausgänge: %d'):format(
       #(self.db.peerInbox or {}),#(self.db.peerOutbox or {})))
   end
@@ -1321,7 +1326,7 @@ end
 function A:ShowTabHelp()
   local steps
   if active=='items' then steps={A:Tr('1. Gegenstand suchen und anklicken.'),A:Tr('2. Menge eintragen und in den Warenkorb legen.'),A:Tr('3. Zum Reiter „Warenkorb“ wechseln und bestellen.'),A:Tr('Tipp: Nicht in der Bank? Unter „Gesuche“ kannst du die Gilde fragen.')}
-  elseif active=='cart' then steps={A:Tr('1. Mengen prüfen.'),A:Tr('2. Bestellen.'),A:Tr('3. „Jetzt übertragen“ klicken. Erst dann kommt die Bestellung an.'),A:Tr('Danach prüft die Bankverwaltung deine Bestellung und schickt dir alles per Post.')}
+  elseif active=='cart' then steps={A:Tr('1. Mengen prüfen.'),A:Tr('2. Bestellen.'),A:OrdersViaWebsite() and A:Tr('3. „Jetzt übertragen“ klicken. Erst dann kommt die Bestellung an.') or A:Tr('3. Fertig. Die Bestellung geht von selbst an eure Bankverwaltung, auch wenn gerade niemand online ist.'),A:Tr('Danach prüft die Bankverwaltung deine Bestellung und schickt dir alles per Post.')}
   elseif active=='wanted' then steps={A:Tr('Du suchst etwas: Gegenstand und Menge eintragen, dann „Gesuch eintragen“.'),A:Tr('Du willst helfen: „Ich farme das“ klicken, farmen, in die Gildenbank legen, „Abgegeben“ klicken.'),A:Tr('Zum Schluss „Jetzt übertragen“ klicken, damit die Gilde es sieht.')}
   elseif active=='bank' then steps={A:Tr('1. Gildenbank öffnen und „Alle entnehmen“ klicken.'),A:Tr('2. Briefkasten öffnen und „Alle versenden“ klicken.'),A:Tr('3. Briefkasten schließen und „Jetzt übertragen“ klicken.'),A:Tr('„Fach aufräumen“ legt Stapel zusammen und sortiert das offene Bankfach. Es wird nichts entnommen.')}
   elseif active=='feedback' then steps={A:Tr('Fehler, Idee oder Sprachwunsch auswählen, kurz beschreiben und absenden.'),A:Tr('Die Meldung geht beim nächsten /reload raus. Die Antwort steht auf der Website unter „Hilfe & Feedback“.')}

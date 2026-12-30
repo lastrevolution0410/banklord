@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"banklord/companion"
 )
 
 const addonDirectory = "Banklord"
@@ -124,6 +126,8 @@ func installAddon(clientPath string, archive []byte) (InstallOutcome, error) {
 		}
 		return InstallOutcome{}, fmt.Errorf("Installation fehlgeschlagen; vorherige Version zurückgesetzt: %w", e)
 	}
+	// Folder for the Companion's data; WoW has to find it at its next start.
+	_, _ = companion.EnsureDataAddon(target)
 	return result, nil
 }
 

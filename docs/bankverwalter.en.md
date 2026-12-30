@@ -12,6 +12,7 @@ This guide applies to everyone with the role **bank manager**, **officer** or **
 2. [At the guild bank: withdraw](#at-the-guild-bank-withdraw)
 3. [At the mailbox: send](#at-the-mailbox-send)
 4. [Sharing the stock in game](#sharing-the-stock-in-game)
+4. [Order requests in game](#order-requests-in-game)
 4. [Tidying a bank tab](#tidying-a-bank-tab)
 4. [Several bank managers](#several-bank-managers)
 5. [Confirming new members](#confirming-new-members)
@@ -122,12 +123,28 @@ Only mails Banklord prepared itself count as issued. If you change the subject, 
 
 ## Sharing the stock in game
 
-After the first complete scan Banklord asks: **“Share the bank stock with your guild?”** If you click **“Yes”**, everyone in the guild with Banklord sees the stock in game, even without website and Companion.
+After the first complete scan Banklord asks: **“Which bank tabs may the guild see in game?”** Only the guild leader, officers and bank managers see this window.
 
-- The stock travels from addon to addon. Depending on its size this takes about a minute, and it pauses in combat and in instances.
-- **Important:** everyone then also sees tabs their rank cannot open. If you do not want that, click “No”.
-- You can change this under **“Settings”** in the Banklord window. Stock that was already shared stays with the others.
-- It is only shared if you can read **all** tabs.
+1. Untick tabs that not everyone should see, for example the officer tab.
+2. Click **“Share”**. Done.
+
+- Everyone with Banklord sees the chosen tabs in game, even without website and Companion.
+- Unticked tabs never leave your PC this way. A bank tab bought later is only shared once you choose it.
+- Change it or turn it off any time under **“Settings” → “Choose shared tabs”**. If you turn it off, the stock also disappears for the others as soon as they are online.
+- In combat and in instances the transfer waits and continues afterwards.
+- The website is independent of this: members still see the uploaded stock there.
+
+---
+
+## Order requests in game
+
+Members without the Companion order right in the game. If you are online, a window shows the order and the stock:
+
+- **“Accept”**: the order is under “Orders” and you hand it out as usual. If your guild has a website, click “Transfer now” first.
+- **“Decline”**: the member is told.
+- **“Later”**: the request waits under “Orders” → “New requests”.
+
+In the cart the member always sees the state: accepted, declined or on its way.
 
 ---
 

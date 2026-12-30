@@ -24,7 +24,7 @@
 | `Peer.lua` | Sending and receiving in game: queue, cart hand-over, shared bank stock |
 | `Feedback.lua` | Help & Feedback in game |
 | `Locale.lua` | English texts (German is the source text) |
-| `ServerState.lua`, `Claim.lua` | Written by the Companion |
+| `ServerState.lua`, `Claim.lua` | Only for older Companions. The Companion writes into its own addon `Banklord_Data`, so any addon app may replace the `Banklord` folder |
 
 ### Addon messages (guild channel)
 
@@ -32,8 +32,9 @@
 |---|---|
 | `BLNEW1` | `N` new order · `C` reservation · `D` sent · `X` released · `Q` request state |
 | `BLJOIN1` | `K` public key of a new member · `S` reply with website address (whisper) |
-| `BLSYNC1` | Cart hand-over between players · `W`/`M` find a bank manager who is online |
-| `BLSTOCK1` | Sharing the bank stock: `H` "I have this state" · `G` "please send it" · `P` one part |
+| `BLSYNC1` | Cart hand-over between players |
+| `BLORDER1` | Order without website: `W`/`M` find a bank manager · `P` message · `K` received. Contents: `O` order · `R` answer · `X` withdrawn |
+| `BLSTOCK2` | Sharing the bank stock: `H` "I have this state" · `G` "please send it" · `P` one part |
 
 All messages go through `A:CommSend` in `Peer.lua`. WoW allows about 10 messages at once per prefix, then one per second. The queue respects that, repeats throttled messages and tells the caller whether they left. Never call `SendAddonMessage` directly.
 

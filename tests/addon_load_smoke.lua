@@ -482,6 +482,17 @@ do
 end
 print('PASS: tidying a bank tab (merge, sort, nothing lost, safe stop)')
 
+-- Banklord_Data: written by the Companion, the newer state wins.
+do
+  local s,c,db,tr,l=Banklord_ServerState,Banklord_Claim,BanklordDB,C_Timer.After,A.db
+  local function load(own,data) Banklord_ServerState,Banklord_DataState=own,data;BanklordDB={};A:OnEvent('ADDON_LOADED','Banklord');return Banklord_ServerState,BanklordDB.dataAddon end
+  local st,seen=load(nil,{generatedAt=5});assert(st.generatedAt==5 and seen,'state from the data addon')
+  st=load({generatedAt=9},{generatedAt=5});assert(st.generatedAt==9,'newer state wins')
+  st,seen=load({generatedAt=9},nil);assert(st.generatedAt==9 and not seen,'works without the data addon')
+  Banklord_DataState=nil;Banklord_ServerState,Banklord_Claim,BanklordDB,A.db=s,c,db,l
+end
+print('PASS: companion data lives in its own addon')
+
 -- Transport and stock sharing with a simulated clock.
 do
   local oldCI,oldAfter,oldTime,oldGetTime,oldMsg,oldGuild,oldGI=C_ChatInfo,C_Timer.After,time,GetTime,A.Message,IsInGuild,GetGuildInfo
@@ -537,6 +548,8 @@ do
   for i=1,400 do
     local id=2000+i*37;scan.items[i]={itemID=id,itemKey='item:'..id..(i%50==0 and ':0:0:'..i..':-12' or '::::::::90:71:::::'),count=(i*7)%200+1,itemLink='|h[X]|h'}
   end
+  local tabItems={{},{}};for i,x in ipairs(scan.items) do table.insert(tabItems[i%10==0 and 2 or 1],{itemKey=x.itemKey,count=x.count}) end
+  scan.tabs={[1]={tabName='Allgemein',items=tabItems[1]},[2]={tabName='Offiziere',items=tabItems[2]}};scan.totalTabs=2
   A.ViewOnlyCounts,oldView=function(_,s) if s and s.viewOnly then return s.viewOnly end return {[scan.items[3].itemKey]=5} end,A.ViewOnlyCounts
   local data,n=A:EncodeStock(scan);local items,view=A:DecodeStock(data)
   assert(n==400 and #items==400 and #data<5000,'compact: '..#data)
@@ -549,6 +562,10 @@ do
   local sessions={Tester={db={settings={},fullScans={scan}},net={parts={},asked={},served={},failed={}}},
                   Aria={db={settings={},fullScans={}},net={parts={},asked={},served={},failed={}}}}
   local net=A._stockNet
+  local offline={}
+  GetNumGuildMembers=function() return 2 end
+  GetGuildRosterInfo=function(i) local n=({'Tester','Aria'})[i];return n..'-Everlook',nil,nil,nil,nil,nil,nil,nil,not offline[n] end
+  Banklord_ServerState=nil
   local function become(who)
     UnitName=function() return who end;A.db=sessions[who].db
     for k in pairs(net) do net[k]=nil end;for k,v in pairs(sessions[who].net) do net[k]=v end
@@ -563,22 +580,30 @@ do
   local owner
   C_Timer.After=function(s,fn) local who=current;timers[#timers+1]={at=clock+s,fn=function() if who then as(who,fn) else fn() end end} end
   local drop
-  C_ChatInfo.SendAddonMessage=function(p,m,ch) wire[#wire+1]={m=m,from=current,at=clock}
+  C_ChatInfo.SendAddonMessage=function(p,m,ch,to) wire[#wire+1]={p=p,m=m,from=current,at=clock}
     local from=current;if drop and drop(m) then return 0 end
-    timers[#timers+1]={at=clock+.1,fn=function() for who in pairs(sessions) do as(who,function() A:ReceiveStockMessage(p,m,ch,from..'-Everlook') end) end end}
+    timers[#timers+1]={at=clock+.1,fn=function() for who in pairs(sessions) do if not offline[who] and (ch=='GUILD' or tostring(to):match('^[^-]+')==who) then as(who,function() A:ReceiveStockMessage(p,m,ch,from..'-Everlook');A:ReceiveOrderMessage(p,m,ch,from..'-Everlook') end) end end end}
     return 0 end
   wire={}
-  local asked;A.Confirm=function(_,t,fn) asked=fn end
+  local asked;local oldChoose=A.ChooseSharedTabs;A.ChooseSharedTabs=function(_,sc) asked=sc end
+  IsGuildLeader=function() return false end;as('Tester',function() A:StockScanned(scan) end);assert(not asked,'ordinary members are not bothered with the question')
+  IsGuildLeader=function() return true end
   as('Tester',function() A:StockScanned(scan) end);assert(asked,'manager is asked before anything is shared')
   advance(300);assert(#wire==0,'nothing shared without consent')
-  as('Tester',asked)
+  A.ChooseSharedTabs=oldChoose
+  as('Tester',function()
+    A:ChooseSharedTabs(scan)
+    A:SaveStockSharing('2',2);assert(A:IsBankManager(),'whoever shares the stock handles orders in a guild without website')
+  end)
   local lost=0;drop=function(m) if m:match('^P|') and lost<1 then lost=lost+1;return true end end
   advance(400)
   local shared=sessions.Aria.db.sharedStock and sessions.Aria.db.sharedStock['Hausmeister|Everlook']
-  assert(shared and shared.count==400 and shared.by=='Tester','stock arrived despite a lost part')
+  assert(shared and shared.count==360 and shared.by=='Tester','stock arrived despite a lost part')
   for i=11,#wire do assert(wire[i].at-wire[i-10].at>0,'never more than the allowed burst') end
   as('Aria',function()
-    local s=A:CurrentStock();assert(s.shared and #s.items==400 and s.viewOnly[scan.items[3].itemKey]==5,'member sees the shared stock')
+    local s=A:CurrentStock();assert(s.shared and #s.items==360 and s.hiddenTabs=='2' and s.viewOnly[scan.items[3].itemKey]==5,'member sees the shared stock')
+    local secret={};for _,x in ipairs(tabItems[2]) do secret[x.itemKey]=true end
+    for _,x in ipairs(s.items) do assert(not secret[x.itemKey],'item from the officer tab leaked') end
     assert(#A.db.fullScans==0,'shared stock never mixes with own scans (nothing for the website)')
   end)
   -- Next login: same stock, one short message, no transfer.
@@ -587,7 +612,7 @@ do
   -- Newer but identical count: only the date moves on.
   local again={};for k,v in pairs(scan) do again[k]=v end;again.capturedAt=math.floor(clock)
   sessions.Tester.db.fullScans[2]=again;wire={};as('Tester',function() A:StockScanned(again) end);advance(400)
-  assert(sessions.Aria.db.sharedStock['Hausmeister|Everlook'].ts==again.capturedAt and #wire<=2,'only the date is updated: '..#wire)
+  assert(sessions.Aria.db.sharedStock['Hausmeister|Everlook'].ts==again.capturedAt+1 and #wire<=2,'only the date is updated: '..#wire)
   -- Lies about the future, broken data and other channels are ignored.
   as('Aria',function()
     local before=A.db.sharedStock['Hausmeister|Everlook'].ts
@@ -603,11 +628,78 @@ do
   -- No bulk transfer in a fight or raid.
   wire={};InCombatLockdown=function() return true end;as('Tester',function() A:AnnounceStock(1,2) end);advance(60);assert(#wire==0,'quiet in combat')
   InCombatLockdown=nil;advance(30);assert(#wire>=1,'continues afterwards')
+  -- Another tab is bought later: not shared until chosen.
+  as('Tester',function()
+    local more={};for k,v in pairs(again) do more[k]=v end;more.capturedAt=math.floor(clock);more.totalTabs=3
+    assert((A:HiddenStockTabs(more))=='23','new tab stays private')
+  end)
+  -- Another manager without own choice for tab 2 respects the newer decision.
+  as('Aria',function()
+    A.db.settings.shareStock={['Hausmeister|Everlook']={hidden='',tabs=2,at=1,rev=1}}
+    assert((A:HiddenStockTabs(scan))=='2','newer decision of another manager respected');A.db.settings.shareStock=nil
+  end)
+
+  -- Orders without website: offline manager, accept, partial, shipped, decline, withdraw.
+  A.Confirm=function(_,_,fn) fn() end
+  local key=scan.items[1].itemKey;local code='BL1|'..scan.items[1].itemID..',3,'..key
+  local function mine() local o;as('Aria',function() o=A.db.gameOrders[1] end);return o end
+  local function tick(n) for _=1,n do for who in pairs(sessions) do if not offline[who] then as(who,function() A:OrderTick() end) end end;advance(60) end end
+  offline.Tester=true;wire={}
+  as('Aria',function() assert(not A:OrdersViaWebsite());A:SubmitGameOrder(code) end);tick(3)
+  assert(mine().status=='waiting','waits while nobody is online')
+  offline.Tester=nil;local lose=1
+  drop=function(m) if m:match('^K|') and lose>0 then lose=lose-1;return true end end
+  tick(4);assert(mine().status=='asked' and #sessions.Tester.db.orderRequests==1,'delivered once although a confirmation got lost: '..mine().status)
+  as('Tester',function()
+    A:ShowOrderRequest();A:AcceptOrderRequest(A:OrderRequests()[1].id)
+    local open=A:OpenManageOrders();assert(#open==1 and open[1].recipient=='Aria-Everlook' and open[1].lines[1].qty==3,'accepted order is ready to be taken out')
+    assert(#(A.db.orderOutbox or {})==0 and #(A.db.manageOutbox or {})==0,'nothing for a website')
+  end)
+  tick(1);assert(mine().status=='accepted' and mine().num,'member sees the acceptance')
+  as('Tester',function()
+    local o=A:OpenManageOrders()[1]
+    A:NotifyRecipient(o,true);A:MarkOrderPartlySent(o.id,{[scan.items[1].itemID]=1})
+    assert(A:OpenManageOrders()[1].lines[1].qty==2,'rest stays open')
+  end)
+  tick(1);assert(mine().status=='partly' and mine().open,'member sees the partial delivery')
+  as('Tester',function() local o=A:OpenManageOrders()[1];A:NotifyRecipient(o,false);A:MarkOrderSent(o.id);A:QueueManageAction(o.id,'deliver');assert(#A:OpenManageOrders()==0 and #(A.db.manageOutbox or {})==0) end)
+  offline.Aria=true;advance(120);offline.Aria=nil;tick(2)
+  assert(mine().status=='shipped' and not mine().open,'member sees the delivery')
+  as('Aria',function() local rows=A:GetOrderOverview();assert(rows[1].game and rows[1].status:find('Briefkasten'),'shown in the list');A:SubmitGameOrder(code) end);tick(2)
+  as('Tester',function() A:DeclineOrderRequest(A:OrderRequests()[1].id) end);tick(1);assert(mine().status=='declined','declined')
+  as('Aria',function() A:SubmitGameOrder(code) end);tick(2)
+  as('Aria',function() A:CancelGameOrder(A.db.gameOrders[1].id) end);tick(1)
+  as('Tester',function() assert(#A:OrderRequests()==0,'withdrawn request disappears') end)
+  -- With a website the accepted order is created there and its number comes back.
+  as('Aria',function() A:SubmitGameOrder(code) end);tick(2)
+  as('Tester',function()
+    Banklord_ServerState={generatedAt=1,connections={{guild='Hausmeister',guildRealm='Everlook',manager=true}},manage={}}
+    A:AcceptOrderRequest(A:OrderRequests()[1].id)
+    local e=A.db.orderOutbox[1];assert(e.via==true and e.character=='Aria-Everlook','website order for the member')
+    Banklord_ServerState.outbox={[e.clientKey]={orderId=4711}};A:ReconcileOrderOutbox();assert(#A.db.orderOutbox==0)
+    Banklord_ServerState.orders={{id=4711,status='submitted',lines={}}}
+    for _,row in ipairs(A:GetOrderOverview()) do assert(not (row.order and row.order.id==4711),'not listed as own order') end
+    Banklord_ServerState=nil
+  end)
+  tick(1);assert(mine().status=='accepted' and mine().num==4711,'member learns the order number')
+  -- Strangers and garbage.
+  as('Tester',function()
+    local n=#A:OrderRequests()
+    A:ReceiveOrderMessage('BLORDER1','P|99|1|1|O|123|0|'..code,'WHISPER','Fremder-Everlook')
+    A:ReceiveOrderMessage('BLORDER1','P|98|1|1|O|124|0|BL1|kaputt','WHISPER','Aria-Everlook')
+    assert(#A:OrderRequests()==n,'strangers and broken orders are refused')
+  end)
+  -- The manager stops sharing: the stock disappears from the other clients.
+  drop=nil;as('Tester',function() A:SaveStockSharing(nil) end);advance(400)
+  as('Aria',function() assert(A:CurrentStock()==nil,'withdrawn stock is no longer shown') end)
+  as('Tester',function() assert(not A:IsBankManager()) end)
+  IsGuildLeader=nil
   A.ViewOnlyCounts=oldView
   C_ChatInfo,C_Timer.After,time,GetTime,A.Message,IsInGuild,GetGuildInfo=oldCI,oldAfter,oldTime,oldGetTime,oldMsg,oldGuild,oldGI
   UnitName,A.db,Banklord_ServerState,GetGuildRosterInfo,GetNumGuildMembers,A.Confirm=oldPN,oldDb,oldState,oldRoster,oldN,oldConfirm
 end
-print('PASS: message queue and stock sharing (throttle, lost parts, consent, no duplicates, guild separation)')
+print('PASS: message queue and stock sharing (throttle, lost parts, tab choice, no duplicates, guild separation)')
+print('PASS: orders without website (offline manager, accept, partial, shipped, decline, withdraw, website number)')
 
 -- Several bank managers: reservations on the guild channel, never twice.
 do

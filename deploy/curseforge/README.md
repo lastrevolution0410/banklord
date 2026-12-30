@@ -28,7 +28,7 @@
 `dev/tools/build_release.py` legt das Paket unter `dist/Banklord-<Version>/07_CURSEFORGE/` ab. Hochladen:
 
 ```bash
-python3 -I dev/tools/publish_curseforge.py 1.16.0
+python3 -I dev/tools/publish_curseforge.py 1.17.0
 ```
 
 Ohne `curseforge.json` zeigt das Skript nur, was es hochladen würde. Addon-Versionen unter 1.0.0 gehen als **Beta** raus, ab 1.0.0 als **Release**.

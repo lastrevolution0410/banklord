@@ -13,7 +13,8 @@
 | Data | Stored at | Who can see it |
 |---|---|---|
 | Guild bank stock (scans) | Guild website | All guild members |
-| Bank stock shared in game (only after a bank manager agreed) | Addon storage on the guild's PCs | Everyone in the guild with Banklord, including tabs their rank cannot open |
+| Bank stock shared in game (only the tabs a bank manager chose) | Addon storage on the guild's PCs | Everyone in the guild with Banklord |
+| Orders in game without the Companion | Addon storage of the member and the bank manager | Only these two (whispered addon messages) |
 | Orders, recipient character | Guild website | The member, bank managers, officers, admins |
 | E-mail, display name, password hash | Guild website | Admins (e-mail), nobody (password) |
 | Character names and realm | Guild website | Guild members |

@@ -2,7 +2,7 @@
 -- Read-only bank interaction detection; no protected actions or network requests.
 Banklord = Banklord or {}
 local A = Banklord
-A.version = "0.20.0"
+A.version = "0.21.0"
 A.bankOpen = false
 A.lastBankEvent = "noch keines" -- display-only default, translated in Debug()
 A.frame = CreateFrame("Frame")
@@ -185,10 +185,20 @@ function A:OnEvent(event, ...)
     local lang = BanklordDB.settings.locale
     if lang ~= "deDE" and lang ~= "enUS" then BanklordDB.settings.locale = nil end
     A.db = BanklordDB
+    -- The Companion's own small addon (Banklord_Data) holds what the website sent.
+    -- Older Companions still write into this folder: the newer state counts.
+    local fromData = type(Banklord_DataState) == "table" and Banklord_DataState or nil
+    if fromData and (type(Banklord_ServerState) ~= "table" or
+       (tonumber(fromData.generatedAt) or 0) >= (tonumber(Banklord_ServerState.generatedAt) or 0)) then
+      Banklord_ServerState = fromData
+    end
+    if type(Banklord_DataClaim) == "table" then Banklord_Claim = Banklord_DataClaim end
+    BanklordDB.dataAddon = (fromData ~= nil or type(Banklord_DataClaim) == "table") and true or nil
     A.loadedAt = time()
     if A.ApplyUILocale then A:ApplyUILocale() end
     if A.InitPeer then A:InitPeer() end
     if A.InitStock then A:InitStock() end
+    if A.InitGameOrders then A:InitGameOrders() end
     if A.ReconcileOrderOutbox then A:ReconcileOrderOutbox() end
     if A.ReconcileFeedback then A:ReconcileFeedback() end
     if A.ReconcileWanted then A:ReconcileWanted() end
@@ -224,6 +234,7 @@ function A:OnEvent(event, ...)
     local _, body, _, from = ...
     if type(issecretvalue) == "function" and (issecretvalue(body) or issecretvalue(from)) then return end
     if A.ReceiveStockMessage then A:ReceiveStockMessage(...) end
+    if A.ReceiveOrderMessage then A:ReceiveOrderMessage(...) end
     if A.ReceivePeerMessage then A:ReceivePeerMessage(...) end
     if A.ReceiveManageMessage then A:ReceiveManageMessage(...) end
     if A.ReceiveJoinMessage then A:ReceiveJoinMessage(...) end

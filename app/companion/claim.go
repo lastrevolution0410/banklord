@@ -107,16 +107,15 @@ func addonDirs() []string {
 
 // writeClaimFiles puts the public key into every installed addon.
 func writeClaimFiles(pub ed25519.PublicKey) {
-	content := []byte("-- Automatisch vom Banklord-Companion erzeugt. Enthält nur den öffentlichen Schlüssel.\nBanklord_Claim = { key = \"" + hex.EncodeToString(pub) + "\" }\n")
+	content := "-- Automatisch vom Banklord-Companion erzeugt. Enthält nur den öffentlichen Schlüssel.\nBanklord_Claim = { key = \"" + hex.EncodeToString(pub) + "\" }\n"
+	seen := map[string]bool{}
+	for _, sv := range discover() {
+		if dir, err := addonDir(sv); err == nil && !needsLegacy(sv) {
+			seen[strings.ToLower(dir)] = true
+		}
+	}
 	for _, dir := range addonDirs() {
-		target := filepath.Join(dir, "Claim.lua")
-		if old, err := os.ReadFile(target); err == nil && bytes.Equal(old, content) {
-			continue
-		}
-		tmp := target + ".tmp"
-		if os.WriteFile(tmp, content, 0o644) == nil {
-			_ = os.Rename(tmp, target)
-		}
+		_, _ = putGameFile(dir, "Claim.lua", content, !seen[strings.ToLower(dir)])
 	}
 }
 

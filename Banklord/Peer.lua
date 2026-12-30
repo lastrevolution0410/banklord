@@ -200,6 +200,7 @@ function A:InitPeer()
     C_Timer.After(TICK_SECONDS,tick)
   end
 end
+function A:ValidOrderCode(code) return validTransfer(code) end
 function A:SendCartToPeer(target)
   target=tostring(target or ''):match('^%s*(.-)%s*$')
   if not safeName(target) then return self:Message(A:Tr('Empfänger ungültig. Syntax: /banklord senden Charakter-Realm')) end
@@ -218,29 +219,7 @@ function A:SendCartToPeer(target)
   self:Message(A:Tr('Dein Warenkorb geht an %s. Du bekommst Bescheid, sobald er angekommen ist.'):format(target))
   self:RetryPendingPeers(true)
 end
--- Without a Companion: ask which bank manager is online and hand the cart over.
-function A:HandOverCart()
-  if self.findingManager then return end
-  self.findingManager=true
-  self:Message(A:Tr('Suche eine Bankverwaltung, die gerade online ist …'))
-  self:CommGuild(PREFIX,'W|1',nil,{ttl=10})
-  if C_Timer then C_Timer.After(8,function()
-    if not A.findingManager then return end
-    A.findingManager=nil
-    A:Message(A:Tr('Gerade ist keine Bankverwaltung online. Dein Warenkorb bleibt erhalten. Versuche es später noch einmal oder bestelle auf der Website.'))
-  end) end
-end
 function A:ReceivePeerMessage(prefix,payload,channel,sender)
-  if prefix==PREFIX and payload=='W|1' and channel=='GUILD' then
-    local g,r=self:CurrentGuild()
-    if self:PlainName(sender)==self:PlainName(self:PlayerName()) or not self:IsBankManager() or not (g and self:ConnectionFor(g,r)) then return end
-    if self.lastManagerReply and now()-self.lastManagerReply<5 then return end
-    self.lastManagerReply=now()
-    return self:CommSend(PREFIX,'M|1','WHISPER',sender,nil,{ttl=10})
-  elseif prefix==PREFIX and payload=='M|1' and channel=='WHISPER' then
-    if self.findingManager and self:RosterMember(sender) then self.findingManager=nil;self:SendCartToPeer(sender) end
-    return
-  end
   if prefix~=PREFIX or channel~='WHISPER' or not safeName(sender) or type(payload)~='string' or #payload>255 then return end
   local kind,id,rest=payload:match('^(%u)|([%d%-]+)|(.+)$')
   if not id or not id:match('^%d+%-%d%d%d%d%d%d$') then return end
@@ -316,7 +295,9 @@ end
 -- Only the newest stock is spread, unchanged content is never sent again and
 -- waiting times are random, so one player answers instead of fifty. Shared stock
 -- is for display: it is stored apart from own scans and never sent to a website.
-local STOCK='BLSTOCK1'
+-- The manager chooses the tabs. Hidden tabs never leave this PC; which ones were
+-- left out travels along, so another manager does not publish them by accident.
+local STOCK='BLSTOCK2'
 local PART_BYTES=200
 local MAX_STOCK_PARTS=120
 local STOCK_AGE=60*86400
@@ -341,16 +322,32 @@ local function guildKey()
 end
 local function me(sender) return A:PlainName(sender):lower()==A:PlainName(A:PlayerName()):lower() end
 
--- "suffixes;id.count.suffix.viewOnly ..." with id steps, base 36, defaults left out.
-function A:EncodeStock(scan)
-  local view=self:ViewOnlyCounts(scan)
+local function tabCounts(scan,set)
+  local map={}
+  for tab,t in pairs(type(scan.tabs)=='table' and scan.tabs or {}) do
+    if set[tonumber(tab)] and type(t)=='table' then
+      for _,item in ipairs(type(t.items)=='table' and t.items or {}) do
+        if item.itemKey then map[item.itemKey]=(map[item.itemKey] or 0)+(item.count or 0) end
+      end
+    end
+  end
+  return map
+end
+-- "suffixes;id.count.suffix.viewOnly ...;hiddenTabs.chosenAt.allTabs" with id
+-- steps, base 36, defaults left out. allTabs 0 = no longer shared.
+function A:EncodeStock(scan,hidden,chosenAt,allTabs)
+  local set={};for d in tostring(hidden or ''):gmatch('%d') do set[tonumber(d)]=true end
+  local rules,secretView=self:GuildRules(),{}
+  for _,t in ipairs(type(rules)=='table' and type(rules.viewOnlyTabs)=='table' and rules.viewOnlyTabs or {}) do if set[t] then secretView[t]=true end end
+  local view,secret,secretViewCount=self:ViewOnlyCounts(scan),tabCounts(scan,set),tabCounts(scan,secretView)
   local rests,index,list={},{},{}
-  for _,item in ipairs(scan.items or {}) do
+  for _,item in ipairs(allTabs==0 and {} or scan.items or {}) do
     local id,rest=tostring(item.itemKey or ''):match('^item:(%d+)([%d:%-]*)')
     id=tonumber(id)
-    if id and (item.count or 0)>0 then
+    local count=(item.count or 0)-(secret[item.itemKey] or 0)
+    if id and count>0 then
       if not index[rest] then rests[#rests+1]=rest;index[rest]=#rests end
-      list[#list+1]={id,item.count,index[rest],math.min(view[item.itemKey] or 0,item.count)}
+      list[#list+1]={id,count,index[rest],math.max(0,math.min((view[item.itemKey] or 0)-(secretViewCount[item.itemKey] or 0),count))}
     end
   end
   table.sort(list,function(a,b) if a[1]~=b[1] then return a[1]<b[1] end return a[3]<b[3] end)
@@ -362,11 +359,17 @@ function A:EncodeStock(scan)
     elseif e[2]>1 then s=s..'.'..b36(e[2]) end
     out[#out+1]=s
   end
-  return table.concat(rests,',')..';'..table.concat(out,' '),#list
+  return table.concat(rests,',')..';'..table.concat(out,' ')..(';%s.%s.%d'):format(hidden or '',b36(chosenAt or 0),allTabs or 8),#list
 end
 function A:DecodeStock(data)
-  local head,body=tostring(data):match('^([%d:,%-]*);([%w%. ]*)$')
+  local head,body,tail=tostring(data):match('^([%d:,%-]*);([%w%. ]*);?([%w%.]*)$')
   if not head then return nil end
+  local info={hidden='',at=0}
+  if tail~='' then
+    local hidden,at,all=tail:match('^(%d*)%.(%w+)%.(%d+)$')
+    if not hidden or not tonumber(at,36) then return nil end
+    info={hidden=hidden,at=tonumber(at,36),all=tonumber(all)}
+  end
   local rests={};for r in (head..','):gmatch('(.-),') do rests[#rests+1]=r end
   local items,view,id={},{},0
   for word in body:gmatch('%S+') do
@@ -379,7 +382,7 @@ function A:DecodeStock(data)
     items[#items+1]={itemID=id,itemKey=key,count=count}
     if hidden>0 then view[key]=math.min(hidden,count) end
   end
-  return items,view
+  return items,view,info
 end
 
 -- Which scans of this character's guild are complete.
@@ -396,11 +399,12 @@ local function sharedScan()
   local key=guildKey();local row=key and type(A.db and A.db.sharedStock)=='table' and A.db.sharedStock[key]
   if type(row)~='table' then return nil end
   if decoded.data~=row.data or decoded.ts~=row.ts then
-    local items,view=A:DecodeStock(row.data)
+    local items,view,info=A:DecodeStock(row.data)
     if not items then A.db.sharedStock[key]=nil;return nil end
-    decoded={data=row.data,ts=row.ts,scan={shared=true,sharedBy=row.by,capturedAt=row.ts-server()+now(),items=items,viewOnly=view,quality='unverified'}}
+    decoded={data=row.data,ts=row.ts,scan={shared=true,sharedBy=row.by,capturedAt=row.ts-server()+now(),items=items,viewOnly=view,hiddenTabs=info.hidden,quality='unverified'},info=info}
   end
-  return decoded.scan,row
+  -- Withdrawn by the manager: nothing to show, but still passed on.
+  return decoded.info.all~=0 and decoded.scan or nil,row,decoded.info
 end
 -- The stock everything in the addon shows: the newest complete one for the
 -- current guild, own or shared. A partial own scan only counts without that.
@@ -435,26 +439,70 @@ function A:StockItemLink(item)
   end
 end
 
--- Sharing is the manager's decision, asked once per guild.
-function A:StockSharing()
-  local key=guildKey();local s=self.db and self.db.settings
-  if not key or type(s)~='table' or type(s.shareStock)~='table' then return nil end -- nil = not asked yet
-  return s.shareStock[key]
+-- Sharing is the manager's decision, asked once per guild and changeable any time.
+-- Record: hidden tabs, number of tabs known when choosing, time, revision.
+local function shareRecord()
+  local key=guildKey();local s=A.db and A.db.settings
+  if not key or type(s)~='table' or type(s.shareStock)~='table' then return nil end
+  local rec=s.shareStock[key]
+  if rec==false then return {off=true} end
+  return type(rec)=='table' and rec or nil -- "true" is from 0.20.0, before tabs could be chosen: ask again
 end
-function A:SetStockSharing(on)
+-- nil = not asked yet, false = no, table = yes.
+function A:StockSharing()
+  local rec=shareRecord()
+  if rec and rec.off then return false end
+  return rec
+end
+function A:OwnStockScan() return ownScan(true) end
+local function tabTotal(scan)
+  local n=tonumber(scan.totalTabs) or 0
+  for tab in pairs(type(scan.tabs)=='table' and scan.tabs or {}) do n=math.max(n,tonumber(tab) or 0) end
+  return n
+end
+-- Tabs that must not be shared: own choice, tabs bought later, and those another
+-- manager left out after this choice was made.
+function A:HiddenStockTabs(scan)
+  local rec,set,at=shareRecord(),{},0
+  local _,_,info=sharedScan()
+  if rec then
+    at=rec.at or 0
+    for d in tostring(rec.hidden or ''):gmatch('%d') do set[tonumber(d)]=true end
+    for tab=(rec.tabs or 0)+1,tabTotal(scan) do set[tab]=true end
+  end
+  if info and info.all~=0 and info.at>at then
+    at=info.at
+    for d in info.hidden:gmatch('%d') do set[tonumber(d)]=true end
+  end
+  local out='';for tab=1,9 do if set[tab] then out=out..tab end end
+  return out,at
+end
+-- hidden = string of tab numbers; nil = do not share (any more).
+function A:SaveStockSharing(hidden,total)
   local key=guildKey();if not key or not self.db then return end
   local s=self.db.settings;s.shareStock=type(s.shareStock)=='table' and s.shareStock or {}
-  s.shareStock[key]=on and true or false
-  if on then self:AnnounceStock(1,2) end
+  local old=type(s.shareStock[key])=='table' and s.shareStock[key] or {}
+  local rec={at=server(),rev=(old.rev or 0)+1,last=old.last,hidden=hidden,tabs=total}
+  if not hidden then rec.off=true;rec.offAt=old.last and old.last+1 or old.offAt end
+  s.shareStock[key]=rec;net.ownKey=nil
+  if hidden or rec.offAt then self:AnnounceStock(1,2) end
+  if self.RefreshUI then self:RefreshUI() end
 end
+function A:StockProgress() return net.progress and server()-(net.partAt or 0)<30 and net.progress or nil end
 -- What this client can offer: its own complete scan (if sharing is on) or the shared one.
 local function best()
   local _,row=sharedScan()
-  local own=A:StockSharing() and ownScan(true)
-  if own and own.capturedAt then
-    if net.ownScan~=own then
-      local data,count=A:EncodeStock(own)
-      net.ownScan,net.own=own,{ts=own.capturedAt+server()-now(),sum=checksum(data),count=count,data=data,by=tostring(own.character or A:PlayerName()):gsub('|',''):sub(1,60)}
+  local rec,own=shareRecord(),ownScan(true)
+  if rec and rec.off then own=rec.offAt and own or nil end
+  if rec and own and own.capturedAt then
+    local hidden,at=A:HiddenStockTabs(own)
+    local key=tostring(own.capturedAt)..'|'..hidden..'|'..tostring(rec.rev)..'|'..at
+    if net.ownKey~=key then
+      local data,count=A:EncodeStock(own,hidden,at,rec.off and 0 or tabTotal(own))
+      -- A changed choice counts as newer than the same scan sent before.
+      local ts=rec.off and rec.offAt or own.capturedAt+server()-now()+math.min(rec.rev or 0,150)
+      net.ownKey,net.own=key,{ts=ts,sum=checksum(data),count=count,data=data,own=true,by=tostring(own.character or A:PlayerName()):gsub('|',''):sub(1,60)}
+      if not rec.off then rec.last=math.max(rec.last or 0,ts) end
     end
     if not row or net.own.ts>row.ts then return net.own end
   end
@@ -478,9 +526,13 @@ function A:StockScanned(scan)
     -- At most one announcement every three minutes, the last state wins.
     local wait=math.max(3,180-(server()-(net.scanHello or 0)));net.scanHello=server()+wait-3
     self:AnnounceStock(wait,wait+2)
-  elseif on==nil then
-    self:SetStockSharing(false)
-    self:Confirm(A:Tr('Bankbestand mit der Gilde teilen?\n\nAlle mit Banklord sehen dann im Spiel, was in den Bankfächern liegt. Ändern kannst du das unter „Einstellungen“.'),function() A:SetStockSharing(true) end)
+    if tabTotal(scan)>(on.tabs or 0) and on.told~=tabTotal(scan) then
+      on.told=tabTotal(scan)
+      self:Message(A:Tr('Es gibt ein neues Bankfach. Es wird noch nicht mit der Gilde geteilt. Auswählen kannst du es unter „Einstellungen“.'))
+    end
+  elseif on==nil and not net.askedChoice and self:MayRunBank() then
+    net.askedChoice=true
+    self:ChooseSharedTabs(scan)
   end
 end
 local function ask()
@@ -539,7 +591,12 @@ function A:ReceiveStockMessage(prefix,payload,channel,sender)
     local total=math.ceil(#b.data/PART_BYTES)
     if total>MAX_STOCK_PARTS then return end
     for i=1,total do
-      self:CommGuild(STOCK,('P|%d|%s|%d|%d|%s'):format(b.ts,sum,i,total,b.data:sub((i-1)*PART_BYTES+1,i*PART_BYTES)),nil,{bulk=true,ttl=900})
+      self:CommGuild(STOCK,('P|%d|%s|%d|%d|%s'):format(b.ts,sum,i,total,b.data:sub((i-1)*PART_BYTES+1,i*PART_BYTES)),function(ok)
+        if ok and i==total and b.own and net.toldSent~=b.ts then
+          net.toldSent=b.ts
+          A:Message(A:Tr('Bankbestand an die Gilde gesendet.'))
+        end
+      end,{bulk=true,ttl=900})
     end
   elseif kind=='P|' then
     local ts,sum,i,total,chunk=payload:match('^P|(%d+)|(%x+)|(%d+)|(%d+)|(.+)$')
@@ -556,7 +613,11 @@ function A:ReceiveStockMessage(prefix,payload,channel,sender)
     end
     s.at=server()
     if not s[i] then s[i]=chunk;s.n=s.n+1 end
-    if s.n<total then return end
+    net.progress=s.n<total and math.floor(s.n*100/total) or nil
+    if s.n<total then
+      if s.n%4==1 and self.RefreshUI and BanklordWindow and BanklordWindow:IsShown() then self:RefreshUI() end
+      return
+    end
     net.parts[key]=nil
     local data=table.concat(s,'',1,total)
     if checksum(data)~=sum then return end

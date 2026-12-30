@@ -24,7 +24,7 @@
 | `Peer.lua` | Senden und Empfangen im Spiel: Warteschlange, Warenkorb-Übergabe, geteilter Bankbestand |
 | `Feedback.lua` | Hilfe & Feedback im Spiel |
 | `Locale.lua` | Englische Texte (Deutsch ist der Quelltext) |
-| `ServerState.lua`, `Claim.lua` | Werden vom Companion geschrieben |
+| `ServerState.lua`, `Claim.lua` | Nur noch für ältere Companions. Der Companion schreibt in das eigene Addon `Banklord_Data`, damit jede Addon-App den Ordner `Banklord` ersetzen darf |
 
 ### Addon-Nachrichten (Gildenkanal)
 
@@ -32,8 +32,9 @@
 |---|---|
 | `BLNEW1` | `N` neue Bestellung · `C` Reservierung · `D` versendet · `X` freigegeben · `Q` Stand erfragen |
 | `BLJOIN1` | `K` öffentlicher Schlüssel eines neuen Mitglieds · `S` Antwort mit Website-Adresse (Flüstern) |
-| `BLSYNC1` | Warenkorb-Übergabe zwischen Spielern · `W`/`M` Bankverwaltung suchen, die online ist |
-| `BLSTOCK1` | Bankbestand teilen: `H` „diesen Stand habe ich“ · `G` „bitte senden“ · `P` ein Teilstück |
+| `BLSYNC1` | Warenkorb-Übergabe zwischen Spielern |
+| `BLORDER1` | Bestellung ohne Website: `W`/`M` Bankverwaltung suchen · `P` Nachricht · `K` Empfang bestätigt. Inhalte: `O` Bestellung · `R` Antwort · `X` zurückgezogen |
+| `BLSTOCK2` | Bankbestand teilen: `H` „diesen Stand habe ich“ · `G` „bitte senden“ · `P` ein Teilstück |
 
 Alle Nachrichten laufen über `A:CommSend` in `Peer.lua`. WoW erlaubt je Präfix etwa 10 Nachrichten auf einmal, danach eine pro Sekunde. Die Warteschlange hält das ein, wiederholt gebremste Nachrichten und meldet dem Aufrufer, ob sie rausgingen. Nie direkt `SendAddonMessage` aufrufen.
 

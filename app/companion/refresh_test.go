@@ -52,3 +52,37 @@ func TestUnreachableGuildKeepsLastState(t *testing.T) {
 		t.Fatal("state not written once all guilds answered")
 	}
 }
+
+// Addon managers may replace the Banklord folder: the data addon keeps the state.
+func TestDataAddonSurvivesAddonReplacement(t *testing.T) {
+	root := t.TempDir()
+	addon := filepath.Join(root, "Interface", "AddOns", "Banklord")
+	sv := filepath.Join(root, "WTF", "Account", "TEST", "SavedVariables", "Banklord.lua")
+	put := func(name, text string) {
+		_ = os.MkdirAll(filepath.Dir(name), 0o755)
+		if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(name string) string { b, _ := os.ReadFile(name); return string(b) }
+	legacy, data := filepath.Join(addon, "ServerState.lua"), filepath.Join(root, "Interface", "AddOns", "Banklord_Data")
+	put(filepath.Join(addon, "Banklord.toc"), "## Interface: 11508, 20505\n## Title: Banklord\n")
+	put(legacy, "Banklord_ServerState = {\n  generatedAt = 1,\n}\n")
+	// First contact: old content is taken over, both places are written.
+	if _, err := EnsureDataAddon(addon); err != nil || !strings.Contains(read(filepath.Join(data, "ServerState.lua")), "Banklord_DataState = {") {
+		t.Fatalf("not migrated: %v", err)
+	}
+	if !strings.HasPrefix(read(filepath.Join(data, "Banklord_Data.toc")), "## Interface: 11508, 20505\n") {
+		t.Fatal("toc must follow the addon's game versions")
+	}
+	if ok, err := writeServerState(sv, ingameState{GeneratedAt: 5}); !ok || err != nil || !strings.Contains(read(legacy), "generatedAt = 5") {
+		t.Fatalf("old place still needed: %v", err)
+	}
+	// Seen in game: only the data addon is written, the Banklord folder stays untouched.
+	put(sv, "BanklordDB = {\n\t[\"dataAddon\"] = true,\n}\n")
+	put(legacy, "placeholder")
+	ok, err := writeServerState(sv, ingameState{GeneratedAt: 9, Connections: []stateConnection{{Server: "https://x.example", GuildID: 1}}})
+	if !ok || err != nil || read(legacy) != "placeholder" || !strings.Contains(read(filepath.Join(data, "ServerState.lua")), "generatedAt = 9") {
+		t.Fatalf("data addon not used: %v", err)
+	}
+}

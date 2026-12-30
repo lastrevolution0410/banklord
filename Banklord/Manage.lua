@@ -24,6 +24,7 @@ local function buildDialog(name)
   f:Hide()
   return f
 end
+A.BuildDialog=function(_,name) return buildDialog(name) end
 local confirmBox
 function A:Confirm(text,fn)
   if not confirmBox then
@@ -38,6 +39,53 @@ function A:Confirm(text,fn)
   confirmBox.text:SetText(text)
   confirmBox.yes:SetText(YES or 'Ja');confirmBox.no:SetText(NO or 'Nein')
   confirmBox:Show()
+end
+
+-- Which bank tabs may the guild see in game?
+local tabBox
+function A:ChooseSharedTabs(scan)
+  scan=scan or self:OwnStockScan()
+  if not scan or type(scan.tabs)~='table' then
+    return self:Message(A:Tr('Bitte zuerst die Gildenbank öffnen und den Scan abwarten. Danach kannst du die Fächer auswählen.'))
+  end
+  if not tabBox then
+    tabBox=buildDialog('BanklordSharedTabs')
+    tabBox.boxes={}
+    for i=1,8 do
+      local c=CreateFrame('CheckButton',nil,tabBox,'UICheckButtonTemplate')
+      c:SetSize(24,24);c:SetPoint('TOPLEFT',34,-104-(i-1)*25)
+      c.label=tabBox:CreateFontString(nil,'OVERLAY','GameFontHighlight');c.label:SetPoint('LEFT',c,'RIGHT',6,0)
+      tabBox.boxes[i]=c
+    end
+    tabBox.yes=CreateFrame('Button',nil,tabBox,'UIPanelButtonTemplate')
+    tabBox.yes:SetSize(150,24);tabBox.yes:SetPoint('BOTTOMLEFT',24,18)
+    tabBox.yes:SetScript('OnClick',function()
+      local hidden,any='',false
+      for _,c in ipairs(tabBox.boxes) do if c.tab then if c:GetChecked() then any=true else hidden=hidden..c.tab end end end
+      tabBox:Hide()
+      A:SaveStockSharing(any and hidden or nil,tabBox.total)
+      A:Message(any and A:Tr('Gespeichert. Die Gilde sieht die gewählten Fächer im Spiel.') or A:Tr('Der Bankbestand wird nicht geteilt.'))
+    end)
+    tabBox.no:SetScript('OnClick',function() tabBox:Hide();A:SaveStockSharing(nil);A:Message(A:Tr('Der Bankbestand wird nicht geteilt.')) end)
+    if type(UISpecialFrames)=='table' then table.insert(UISpecialFrames,'BanklordSharedTabs') end
+  end
+  local hidden=self:HiddenStockTabs(scan)
+  local n,total=0,tonumber(scan.totalTabs) or 0
+  for _,c in ipairs(tabBox.boxes) do c.tab=nil;c:Hide();c.label:SetText('') end
+  for tab=1,8 do
+    local t=scan.tabs[tab]
+    if t then
+      n=n+1;total=math.max(total,tab)
+      local c=tabBox.boxes[n]
+      c.tab=tab;c:SetChecked(not hidden:find(tostring(tab),1,true));c:Show()
+      c.label:SetText(A:Tr('Fach %d: %s'):format(tab,tostring(t.tabName or '?'):gsub('|',''):sub(1,40)))
+    end
+  end
+  tabBox.total=total
+  tabBox:SetSize(400,160+n*25)
+  tabBox.text:SetText(A:Tr('Welche Bankfächer darf die Gilde im Spiel sehen?\n\nNimm den Haken bei Fächern weg, die nicht alle sehen sollen, zum Beispiel beim Offiziersfach.'))
+  tabBox.yes:SetText(A:Tr('Teilen'));tabBox.no:SetText(A:Tr('Nicht teilen'))
+  tabBox:Show()
 end
 
 -- WoW reports calls it refused. Remember which one it was, so a bug report
@@ -99,11 +147,13 @@ local function splitBag(bag,slot,n) local f=(C_Container and C_Container.SplitCo
 local function state() return type(Banklord_ServerState)=='table' and Banklord_ServerState or {} end
 -- Manager tools only in guilds where this account is bank manager, officer or
 -- admin: an alt in another guild is a normal member there.
+-- In a guild without website it is whoever shares the bank stock.
 function A:IsBankManager()
   local st=state()
-  if type(st.manage)~='table' then return false end
   local g,r=self:CurrentGuild()
   local c=g and self:ConnectionFor(g,r)
+  if g and not c and self:StockSharing() then return true end
+  if type(st.manage)~='table' then return false end
   if c and c.manager~=nil then return c.manager==true end
   for _,x in ipairs(type(st.connections)=='table' and st.connections or {}) do
     if type(x)=='table' and x.manager~=nil then return false end
@@ -111,6 +161,24 @@ function A:IsBankManager()
   return true -- older Companion without the per-guild flag
 end
 local function store(name) A.db[name]=A.db[name] or {}; return A.db[name] end
+
+-- Whom to ask about sharing the stock: not every member who can look into the bank.
+function A:MayRunBank()
+  if self:IsBankManager() or (IsGuildLeader and IsGuildLeader()) then return true end
+  local f=(C_GuildInfo and C_GuildInfo.CanEditOfficerNote) or CanEditOfficerNote
+  return type(f)=='function' and f() and true or false
+end
+-- Orders taken over in a guild without website live only in this addon.
+local function localOrder(id)
+  for _,o in ipairs(store('localOrders')) do if o.id==id then return o end end
+end
+function A:LocalOrder(id) return localOrder(id) end
+local function manageList()
+  local out={}
+  for _,o in ipairs(state().manage or {}) do out[#out+1]=o end
+  for _,o in ipairs(store('localOrders')) do if not o.closed then out[#out+1]=o end end
+  return out
+end
 
 -- Guild of the logged-in character: name, realm (nil until the game knows it).
 function A:CurrentGuild()
@@ -169,7 +237,7 @@ local function openCopy(o)
   return #c.lines>0 and c or nil
 end
 local function stateOrder(id)
-  for _,o in ipairs(state().manage or {}) do if type(o)=='table' and o.id==id and sameGuild(o) then return o end end
+  for _,o in ipairs(manageList()) do if type(o)=='table' and o.id==id and sameGuild(o) then return o end end
 end
 function A:RecordPartialDelivery(id,items)
   local o=stateOrder(id)
@@ -189,7 +257,7 @@ function A:OpenManageOrders()
   local out={}
   if not self.db then return out end
   local done=store('manageDone')
-  for _,o in ipairs(state().manage or {}) do
+  for _,o in ipairs(manageList()) do
     if type(o)=='table' and not done[o.id] and not store('manageSent')[o.id] and sameGuild(o) then
       local c=openCopy(o)
       if c then out[#out+1]=c end
@@ -224,6 +292,11 @@ end
 -- after /reload. lines = partial delivery {{itemId,qty}}; keepOpen leaves the
 -- order in the list (partial delivery, approval, own cancellation).
 function A:QueueManageAction(orderId,action,lines,keepOpen)
+  local mine=localOrder(orderId)
+  if mine then -- no website involved: done right here
+    if not keepOpen then mine.closed=time() end
+    return
+  end
   local box=store('manageOutbox')
   local g,r=self:CurrentGuild()
   box[#box+1]={key=('ma-%d-%s'):format(time(),randomTag()),order=orderId,action=action,lines=lines,guild=g,guildRealm=r}
@@ -248,7 +321,7 @@ function A:ReconcileManage()
   end
   self.db.manageOutbox=keep
   local open={}
-  for _,o in ipairs(state().manage or {}) do open[o.id]=true end
+  for _,o in ipairs(manageList()) do open[o.id]=true end
   for id in pairs(done) do if not open[id] then done[id]=nil end end
   for id,v in pairs(store('orderShipped')) do if type(v)~='table' or time()-(v.at or 0)>30*86400 then store('orderShipped')[id]=nil end end
   if not self:IsBankManager() then return end
@@ -460,6 +533,7 @@ local mailRecipient
 function A:NotifyRecipient(o,partial)
   local to=o and mailRecipient(o)
   if not to then return end
+  if self:ReplyToOrder(o.id,partial and 'T' or 'S') then return end
   -- WoW Forever: whisper to the name exactly as the guild roster spells it.
   if self:GameFlavor()=='forever' then local _,raw=self:RosterMember(to);to=raw or to end
   if self:GuildMemberOnline(to)~=false then self:CommSend(PREFIX,('S|%d|%d'):format(o.id,partial and 1 or 0),'WHISPER',to) end
@@ -472,6 +546,7 @@ function A:ReceiveShipped(id,partial,sender)
       return
     end
     store('orderShipped')[id]={at=time(),part=partial,by=short(by)}
+    A:MarkGameOrder(id,partial and 'partly' or 'shipped',short(by))
     A:Alert((partial and A:Tr('Ein Teil deiner Bestellung #%d ist unterwegs (von %s). Schau in deinen Briefkasten – der Rest folgt.')
       or A:Tr('Deine Bestellung #%d ist unterwegs (von %s). Schau in deinen Briefkasten.')):format(id,short(by)))
     if A.RefreshUI then A:RefreshUI() end
@@ -878,7 +953,8 @@ function A:ConfirmReject(o)
     store('manageMine')[id]=nil;store('manageLocks')[id]=nil;store('manageProgress')[id]=nil
     local had=store('manageTaken')[id];store('manageTaken')[id]=nil
     sendIds('R|',{id});sendIds('D|',{id})
-    A:Message(A:Tr('Bestellung #%d abgelehnt. Die Website erfährt es beim nächsten /reload.'):format(id))
+    A:Message((localOrder(id) and A:Tr('Bestellung #%d abgelehnt.') or A:Tr('Bestellung #%d abgelehnt. Die Website erfährt es beim nächsten /reload.')):format(id))
+    A:ReplyToOrder(id,'N')
     if had then A:Message(A:Tr('Bitte die entnommenen Gegenstände zurück in die Gildenbank legen.')) end
     A:RefreshManagePanel()
   end)
@@ -1158,7 +1234,7 @@ events:SetScript('OnEvent',function(_,event,...)
     local id,part=A.mailSending,A.mailPartial
     A.mailSending,A.mailPrepared,A.mailPartial=nil,nil,nil
     if id then
-      A.mailSentCount=(A.mailSentCount or 0)+1
+      if not localOrder(id) then A.mailSentCount=(A.mailSentCount or 0)+1 end
       A:NotifyRecipient(stateOrder(id),part~=nil)
       if part then
         A:MarkOrderPartlySent(id,part)
@@ -1317,7 +1393,7 @@ function A:StartJoinRequests()
     -- Addon without Companion: say plainly what is missing, once per session.
     if tries==1 and g and not A:HasCompanion() and not A.db.companionHintShown then
       A.db.companionHintShown=true
-      A:Message(A:Tr('Banklord läuft. Nutzt deine Gilde die Banklord-Website? Dann hol dir dort das Setup, damit deine Bestellungen von selbst ankommen. Ohne Website siehst du den Bankbestand, den deine Gilde teilt.'))
+      A:Message(A:Tr('Banklord läuft. Nutzt deine Gilde die Banklord-Website? Dann hol dir dort das Setup, damit deine Bestellungen von selbst ankommen. Ohne Website geht alles direkt im Spiel.'))
     end
     if not claimKey() or (g and A:ConnectionFor(g,r)) or tries>6 then return end
     A:SendJoinRequest()

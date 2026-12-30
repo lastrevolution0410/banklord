@@ -20,6 +20,13 @@ Ideen ohne festen Termin. Wünsche gern über **Hilfe & Feedback → Idee vorsch
 
 ## Fertig
 
+### 1.17 – Bestellen ohne Website (30.12.2026)
+- **Alles im Spiel:** Ohne Companion geht deine Bestellung von selbst an die nächste Bankverwaltung, die online ist. Sie nimmt mit einem Klick an, und du siehst jeden Schritt im Warenkorb. Das klappt auch in Gilden ganz ohne Website. [Mehr dazu](bankverwalter.md#bestellanfragen-im-spiel)
+- **Fächer auswählen:** Beim Teilen des Bestands bestimmst du, welche Bankfächer die Gilde sieht. Das Offiziersfach bleibt privat, wenn du den Haken wegnimmst. [So geht's](bankverwalter.md#bestand-im-spiel-teilen)
+- **Bitte einmal neu auswählen:** Wer in 1.16 schon geteilt hat, wird nach dem nächsten Scan nach den Fächern gefragt.
+- **Eigenes Daten-Addon:** Der Companion schreibt jetzt in „Banklord_Data“. Bestellstatus und Verbindung bleiben erhalten, egal welche App das Addon aktualisiert. Bitte beide Addons aktiviert lassen.
+- Gefragt werden nur Gildenleitung, Offiziere und Bankverwalter. Addon 0.21.0, Companion 0.17.0.
+
 ### 1.16 – Bestand direkt im Spiel (30.12.2026)
 - **Bankbestand für alle:** Stimmt ein Bankverwalter zu, sieht die ganze Gilde den Bestand im Spiel, auch ohne Website und Companion. [So geht's](bankverwalter.md#bestand-im-spiel-teilen)
 - **Zuverlässiger senden:** Bremst WoW die Addon-Nachrichten, gehen sie nicht mehr verloren. Eine Reservierung zwischen Bankverwaltern gilt erst, wenn die Nachricht wirklich raus ist.

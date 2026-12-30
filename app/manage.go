@@ -17,8 +17,8 @@ import (
 	"time"
 )
 
-const setupVersion = "1.16.0"
-const bundledCompanionVersion = "0.16.1"
+const setupVersion = "1.17.0"
+const bundledCompanionVersion = "0.17.0"
 
 // ComponentStatus is a read-only inspection. Installation decisions are derived anew on POST.
 type ComponentStatus struct {
@@ -313,6 +313,11 @@ func uninstallAddon(client string) (string, error) {
 	saved := filepath.Join(archiveDir, "Banklord-"+timestamp())
 	if err := os.Rename(path, saved); err != nil {
 		return "", err
+	}
+	// The Companion's data addon belongs to it and is useless alone.
+	data := filepath.Join(client, "Interface", "AddOns", "Banklord_Data")
+	if fi, err := os.Lstat(data); err == nil && fi.IsDir() {
+		_ = os.Rename(data, filepath.Join(archiveDir, "Banklord_Data-"+timestamp()))
 	}
 	return saved, nil
 }

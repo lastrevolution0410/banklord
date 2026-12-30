@@ -459,30 +459,13 @@ func renderState(st ingameState) string {
 	return b.String()
 }
 
-// writeServerState replaces ServerState.lua atomically; returns false if unchanged.
+// writeServerState hands the state to the game; returns false if unchanged.
 func writeServerState(source string, st ingameState) (bool, error) {
 	dir, err := addonDir(source)
 	if err != nil {
 		return false, err
 	}
-	target := filepath.Join(dir, "ServerState.lua")
-	content := []byte(renderState(st))
-	if old, err := os.ReadFile(target); err == nil && stripGenerated(old) == stripGenerated(content) {
-		return false, nil
-	}
-	tmp, err := os.CreateTemp(dir, ".ServerState-*.tmp")
-	if err != nil {
-		return false, err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(content); err != nil {
-		tmp.Close()
-		return false, err
-	}
-	if err := tmp.Close(); err != nil {
-		return false, err
-	}
-	return true, os.Rename(tmp.Name(), target)
+	return putGameFile(dir, "ServerState.lua", renderState(st), needsLegacy(source))
 }
 
 // stripGenerated ignores the timestamp so identical states do not rewrite the file.

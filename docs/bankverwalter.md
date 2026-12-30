@@ -12,6 +12,7 @@ Diese Anleitung gilt für alle mit der Rolle **Bankverwalter**, **Offizier** ode
 2. [An der Gildenbank: entnehmen](#an-der-gildenbank-entnehmen)
 3. [Am Briefkasten: versenden](#am-briefkasten-versenden)
 4. [Bestand im Spiel teilen](#bestand-im-spiel-teilen)
+4. [Bestellanfragen im Spiel](#bestellanfragen-im-spiel)
 4. [Bankfach aufräumen](#bankfach-aufräumen)
 4. [Mehrere Bankverwalter](#mehrere-bankverwalter)
 5. [Neue Mitglieder bestätigen](#neue-mitglieder-bestätigen)
@@ -120,12 +121,28 @@ Nur Briefe, die Banklord selbst vorbereitet hat, zählen als Ausgabe. Änderst d
 
 ## Bestand im Spiel teilen
 
-Nach dem ersten vollständigen Scan fragt Banklord: **„Bankbestand mit der Gilde teilen?“** Klickst du auf **„Ja“**, sehen alle in der Gilde mit Banklord den Bestand direkt im Spiel, auch ohne Website und Companion.
+Nach dem ersten vollständigen Scan fragt Banklord: **„Welche Bankfächer darf die Gilde im Spiel sehen?“** Das Fenster erscheint nur bei der Gildenleitung, bei Offizieren und bei Bankverwaltern.
 
-- Der Bestand geht von Addon zu Addon. Das dauert je nach Größe etwa eine Minute und pausiert im Kampf und in Instanzen.
-- **Wichtig:** Alle sehen dann auch Fächer, die ihr Rang nicht öffnen darf. Soll das nicht sein, klicke auf „Nein“.
-- Ändern kannst du das unter **„Einstellungen“** im Banklord-Fenster. Bereits geteilte Bestände bleiben bei den anderen gespeichert.
-- Geteilt wird nur, wenn du **alle** Fächer lesen kannst.
+1. Nimm den Haken bei Fächern weg, die nicht alle sehen sollen, zum Beispiel beim Offiziersfach.
+2. Klicke auf **„Teilen“**. Fertig.
+
+- Alle mit Banklord sehen die gewählten Fächer im Spiel, auch ohne Website und Companion.
+- Abgewählte Fächer verlassen deinen PC auf diesem Weg nicht. Kommt später ein neues Bankfach dazu, wird es erst geteilt, wenn du es auswählst.
+- Ändern oder abschalten kannst du das jederzeit unter **„Einstellungen“ → „Geteilte Fächer wählen“**. Schaltest du es ab, verschwindet der Bestand auch bei den anderen, sobald sie online sind.
+- Im Kampf und in Instanzen wartet die Übertragung und läuft danach weiter.
+- Die Website ist davon unabhängig: Dort sehen Mitglieder wie bisher den hochgeladenen Bestand.
+
+---
+
+## Bestellanfragen im Spiel
+
+Mitglieder ohne Companion bestellen direkt im Spiel. Bist du online, erscheint ein Fenster mit der Bestellung und dem Bestand:
+
+- **„Annehmen“**: Die Bestellung steht unter „Aufträge“ und du gibst sie wie gewohnt aus. Hat deine Gilde eine Website, klickst du vorher auf „Jetzt übertragen“.
+- **„Ablehnen“**: Das Mitglied bekommt Bescheid.
+- **„Später“**: Die Anfrage wartet unter „Aufträge“ → „Neue Anfragen“.
+
+Das Mitglied sieht im Warenkorb jederzeit den Stand: angenommen, abgelehnt oder unterwegs.
 
 ---
 

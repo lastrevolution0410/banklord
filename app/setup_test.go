@@ -90,6 +90,9 @@ func TestAddonInstallAndUpgradeBackup(t *testing.T) {
 	if b, e := os.ReadFile(filepath.Join(second.AddonPath, "ServerState.lua")); e != nil || string(b) != state {
 		t.Fatal("update must keep the companion's ServerState.lua (manager role and orders)")
 	}
+	if b, e := os.ReadFile(filepath.Join(filepath.Dir(second.AddonPath), "Banklord_Data", "ServerState.lua")); e != nil || !strings.Contains(string(b), "Banklord_DataState =") {
+		t.Fatal("setup must create the companion's data addon")
+	}
 	if second.BackupPath == "" {
 		t.Fatal("keine Backup-Dateien angelegt")
 	}

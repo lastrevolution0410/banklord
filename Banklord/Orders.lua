@@ -44,8 +44,8 @@ function A:SubmitCartOrder()
   if not self.db then return end
   local code,err=self:BuildCartTransferCode()
   if not code then return self:Message(err or A:Tr('Bestellung nicht möglich.')) end
-  -- Nobody would ever pick the order up here: hand the cart to a bank manager instead.
-  if self:CurrentGuild() and not self:HasCompanion() then return self:HandOverCart() end
+  -- No connection to a website: the order goes to a bank manager in game.
+  if not self:OrdersViaWebsite() then return self:SubmitGameOrder(code) end
   self.db.orderOutbox=self.db.orderOutbox or {}
   if #self.db.orderOutbox>=MAX_OUTBOX then
     return self:Message(A:Tr('Zu viele Bestellungen warten auf Übertragung. Bitte /reload ausführen und den Companion laufen lassen.'))
@@ -91,8 +91,11 @@ function A:ReconcileOrderOutbox()
     local e=outbox[i]
     local key=type(e)=='table' and e.clientKey
     local r=key and results[key]
+    local num=key and (known[key] and known[key].id or type(r)=='table' and r.orderId)
+    if type(e)=='table' and e.via and (num or type(r)=='table' and r.error) then self:AcceptedOrderAnswered(e,num,r and r.error) end
     if not key then table.remove(outbox,i)
     elseif known[key] or (type(r)=='table' and r.orderId) then table.remove(outbox,i)
+    elseif type(r)=='table' and type(r.error)=='string' and e.via then table.remove(outbox,i)
     elseif type(r)=='table' and type(r.error)=='string' then
       table.insert(self.db.orderFailures,1,{clientKey=key,error=r.error,createdAt=e.createdAt})
       while #self.db.orderFailures>5 do table.remove(self.db.orderFailures) end
@@ -109,13 +112,15 @@ end
 -- Rows for the "Meine Bestellungen" box: pending, failed, then server orders.
 function A:GetOrderOverview()
   local rows={}
-  for _,e in ipairs(self.db and self.db.orderOutbox or {}) do
+  self:AddGameOrderRows(rows)
+  local origin=self.db and self.db.orderOrigin or {}
+  for _,e in ipairs(self.db and self.db.orderOutbox or {}) do if not e.via then
     -- Saved before this load: the Companion has (or is just) uploading it.
     local sent=(tonumber(e.createdAt) or 0)<(self.loadedAt or 0)
     rows[#rows+1]={title=A:Tr('Neu · %s'):format(e.createdAt and date(A:Tr('%d.%m. %H:%M'),e.createdAt) or ''),
       status=sent and '|cff66ccff'..A:Tr('Unterwegs zur Website – Stand kommt beim nächsten Laden')..'|r'
         or '|cffffaa44'..A:Tr('Wartet auf Übertragung (/reload)')..'|r',code=e.code}
-  end
+  end end
   for _,f in ipairs(self.db and self.db.orderFailures or {}) do
     rows[#rows+1]={title=A:Tr('Nicht angenommen'),status='|cffff7a6a'..(ERRORS[f.error] and A:Tr(ERRORS[f.error]) or f.error or A:Tr('Fehler'))..'|r',failure=true}
   end
@@ -125,7 +130,8 @@ function A:GetOrderOverview()
   local cancelling=self.db and self.db.orderCancelPending or {}
   local showAll=self.db and self.db.showAllOrders;local hidden=0
   for _,o in ipairs(type(st)=='table' and type(st.orders)=='table' and st.orders or {}) do
-    if type(o)=='table' and (not A.SameGuild or A.SameGuild(o)) and A.ORDER_CLOSED[o.status] and not showAll then
+    if type(o)=='table' and origin[o.id] then -- taken over for a guild mate: not an own order
+    elseif type(o)=='table' and (not A.SameGuild or A.SameGuild(o)) and A.ORDER_CLOSED[o.status] and not showAll then
       hidden=hidden+1
     elseif type(o)=='table' and (not A.SameGuild or A.SameGuild(o)) then
       local color=STATUS_COLOR[o.status] or 'ffffff'
@@ -165,6 +171,7 @@ function A:ShowOrderTooltip(owner,row)
       local name=id and type(GetItemInfo)=='function' and GetItemInfo(tonumber(id)) or A:Tr('Item %s'):format(tostring(id))
       GameTooltip:AddDoubleLine(name,A:Tr('%s Stück'):format(qty or '?'),.98,.97,.92,.87,.84,.78)
     end
+    if row.game then GameTooltip:AddLine(A:Tr(row.open and 'Rechtsklick: Bestellung zurückziehen.' or 'Rechtsklick: aus der Liste entfernen.'),.87,.84,.78,true) end
   elseif row.failure then
     GameTooltip:AddLine(A:Tr('Rechtsklick in der Liste entfernt die Meldungen.'),.87,.84,.78,true)
   end
@@ -178,9 +185,9 @@ function A:WeeklyLimit()
   local limit=r and tonumber(r.weeklyLimit) or 0
   if limit<=0 then return nil end
   local used=tonumber(r.weeklyUsed) or 0
-  for _,e in ipairs(self.db and self.db.orderOutbox or {}) do
+  for _,e in ipairs(self.db and self.db.orderOutbox or {}) do if not e.via then
     for part in tostring(e.code or ''):sub(5):gmatch('[^|]+') do used=used+(tonumber(part:match('^%d+,(%d+)')) or 0) end
-  end
+  end end
   return limit,used
 end
 
@@ -336,4 +343,375 @@ function A:WantedFor(itemId)
     hit=type(name)=='string' and wantedCache.names[name:lower()] or nil
   end
   return hit
+end
+
+-- Orders without website ------------------------------------------------------
+-- The order goes from addon to addon to a bank manager who is online, who
+-- accepts or declines it with one click. In a guild with website the accepted
+-- order is created there, otherwise it is handled completely in game. Nobody has
+-- to be online at the same time: everything waits and is repeated until the
+-- other side has confirmed it.
+--   W|1 (guild) "which manager is there?"     M|1 (whisper) "I am"
+--   P|message|part|parts|text (whisper)       K|message (whisper) "received"
+-- Texts: O|order|urgent|code   X|order (withdrawn)   R|order|state|number
+do
+  local PREFIX='BLORDER1'
+  local PART,MAX_PARTS=190,30
+  local KEEP=14*86400
+  local MAX_OWN,MAX_REQUESTS,MAX_PER_PLAYER=10,30,5
+  local parts,shown,lastReply,searchAt,box={},{},{},0,nil
+  local function now() return (GetServerTime and GetServerTime()) or time() end
+  local function store(name) A.db[name]=type(A.db[name])=='table' and A.db[name] or {};return A.db[name] end
+  local function newId() return ('%d%05d'):format(now(),math.random(0,99999)) end
+  local function short(n) return A:PlainName(n) end
+  local function meKey() return tostring(A:PlayerName() or '?')..'-'..tostring(A:RealmName() or ''):gsub('%s','') end
+  local function inCombat() return InCombatLockdown and InCombatLockdown() and true or false end
+  local function refresh() if A.RefreshUI then A:RefreshUI() end end
+
+  function A:OrdersViaWebsite()
+    local g,r=self:CurrentGuild()
+    if not g or self:ConnectionFor(g,r) then return true end
+    local st=Banklord_ServerState
+    return type(st)=='table' and st.generatedAt~=nil and type(st.connections)~='table' -- older Companion
+  end
+  local function find(oid) for _,o in ipairs(store('gameOrders')) do if o.id==oid then return o end end end
+
+  -- Reliable delivery ---------------------------------------------------------
+  local function due(m) return m.last==0 or now()-m.last>=math.min(1800,30*2^math.min(6,m.tries)) end
+  local function transmit(m)
+    m.last,m.tries=now(),m.tries+1
+    local total=math.ceil(#m.body/PART)
+    for i=1,total do A:CommSend(PREFIX,('P|%s|%d|%d|%s'):format(m.mid,i,total,m.body:sub((i-1)*PART+1,i*PART)),'WHISPER',m.to,nil,{ttl=60}) end
+  end
+  local function drop(test) local list=store('gameMail');for i=#list,1,-1 do if test(list[i]) then table.remove(list,i) end end end
+  local function post(to,oid,body)
+    local kind=body:sub(1,1)
+    -- Only the latest answer about an order matters.
+    drop(function(m) return m.oid==oid and m.body:sub(1,1)==kind end)
+    local m={mid=newId(),to=to,oid=oid,body=body,at=now(),tries=0,last=0}
+    table.insert(store('gameMail'),m)
+    if A:GuildMemberOnline(to)~=false then transmit(m) end
+  end
+  -- Back to the queue: another manager gets it, the first one is told.
+  local function reassign(o)
+    local old=o.to
+    drop(function(m) return m.oid==o.id end)
+    o.to,o.by,o.status=nil,nil,'waiting'
+    if old then post(old,o.id,'X|'..o.id) end
+  end
+  local function search()
+    if now()-searchAt<20 then return end
+    searchAt=now()
+    A:CommGuild(PREFIX,'W|1',nil,{ttl=20})
+  end
+
+  -- Member --------------------------------------------------------------------
+  function A:SubmitGameOrder(code)
+    if self:IsBankManager() then return self:Message(A:Tr('Du verwaltest die Bank selbst. Nimm dir die Gegenstände direkt aus der Gildenbank.')) end
+    if self:IsTrialAccount() then return self:Message(A:Tr('Mit einem Testkonto lässt WoW keine Addon-Nachrichten zu. Bitte frag eure Bankverwaltung im Gildenchat.')) end
+    if not self:ValidOrderCode(code) then return self:Message(A:Tr('Bestellung nicht möglich.')) end
+    local list,open=store('gameOrders'),0
+    for _,o in ipairs(list) do if o.open then open=open+1 end end
+    if open>=MAX_OWN then return self:Message(A:Tr('Du hast schon %d offene Bestellungen. Bitte warte, bis eine erledigt ist.'):format(open)) end
+    local g,r=self:CurrentGuild()
+    table.insert(list,1,{id=newId(),code=code,at=time(),urgent=self.orderUrgent and true or nil,guild=g,guildRealm=r,character=meKey(),status='waiting',open=true})
+    self.orderUrgent=false
+    if BanklordUrgentCheckbox then BanklordUrgentCheckbox:SetChecked(false) end
+    self.db.localCartDraft={}
+    self:Message(A:Tr('Bestellung gespeichert. Sie geht von selbst an die nächste Bankverwaltung, die online ist.'))
+    searchAt=0;search();refresh()
+  end
+  local STATUS={
+    waiting={'Wartet, bis eine Bankverwaltung online ist','ffaa44'},sending={'Wird an %s übertragen','66ccff'},
+    asked={'Bei %s, wartet auf Antwort','ffd28c'},accepted={'Angenommen von %s','5fe88a'},partly={'Teil unterwegs – Briefkasten prüfen','5fe88a'},
+    shipped={'Unterwegs – Briefkasten prüfen','5fe88a'},declined={'Abgelehnt von %s','ff7a6a'},failed={'Nicht möglich, bitte neu bestellen','ff7a6a'},withdrawn={'Zurückgezogen','bdb6a6'}}
+  function A:AddGameOrderRows(rows)
+    if not self.db then return end
+    for _,o in ipairs(store('gameOrders')) do
+      if A.SameGuild(o) and (o.open or self.db.showAllOrders or time()-(o.changed or o.at)<3*86400) then
+        local s=STATUS[o.status] or STATUS.waiting
+        local label=A:Tr(s[1]);if label:find('%s',1,true) then label=label:format(o.by or '?') end
+        rows[#rows+1]={title=(o.num and '#'..o.num or A:Tr('Bestellung'))..' · '..date(A:Tr('%d.%m. %H:%M'),o.at),status='|cff'..s[2]..label..'|r',code=o.code,game=o.id,open=o.open}
+      end
+    end
+  end
+  function A:CancelGameOrder(oid)
+    local o=find(oid);if not o then return end
+    if not o.open then
+      for i,x in ipairs(store('gameOrders')) do if x==o then table.remove(store('gameOrders'),i);break end end
+      return refresh()
+    end
+    self:Confirm(A:Tr('Bestellung zurückziehen?\n\nBereits verschickte Gegenstände bleiben bei dir.'),function()
+      if not o.open then return end
+      drop(function(m) return m.oid==oid end)
+      o.status,o.open,o.changed='withdrawn',false,time()
+      if o.to then post(o.to,oid,'X|'..oid) end
+      refresh()
+    end)
+  end
+  function A:MarkGameOrder(num,status,by)
+    for _,o in ipairs(self.db and store('gameOrders') or {}) do
+      if o.num==num and A.SameGuild(o) then o.status,o.by,o.changed,o.open=status,by,time(),status=='partly' end
+    end
+  end
+  local ANSWER={A='accepted',N='declined',S='shipped',T='partly',F='failed'}
+  local TELL={accepted='%s hat deine Bestellung angenommen. Du bekommst alles per Post.',declined='%s hat deine Bestellung abgelehnt.',
+    shipped='Deine Bestellung ist unterwegs (von %s). Schau in deinen Briefkasten.',partly='Ein Teil deiner Bestellung ist unterwegs (von %s). Schau in deinen Briefkasten – der Rest folgt.',
+    failed='Die Bestellung bei %s war nicht möglich. Bitte lege die Gegenstände noch einmal in den Warenkorb.'}
+  local function answered(sender,oid,code,num)
+    local o=find(oid);if not o then return end
+    if o.status=='withdrawn' then if code=='A' then post(sender,oid,'X|'..oid) end return end
+    if code=='B' then if o.to==sender then reassign(o);search() end return end
+    local status=ANSWER[code];if not status then return end
+    if num>0 then o.num=num end
+    if status=='accepted' and (o.status=='accepted' or o.status=='shipped' or o.status=='partly') then return end
+    o.status,o.by,o.to,o.changed=status,short(sender),sender,time()
+    o.open=status=='accepted' or status=='partly'
+    A:Alert(A:Tr(TELL[status]):format(o.by))
+  end
+
+  -- Bank manager --------------------------------------------------------------
+  function A:OrderRequests()
+    local out={}
+    for _,q in ipairs(self.db and store('orderRequests') or {}) do if A.SameGuild(q) then out[#out+1]=q end end
+    return out
+  end
+  local function removeRequest(oid)
+    for i,q in ipairs(store('orderRequests')) do if q.id==oid then table.remove(store('orderRequests'),i);return q end end
+  end
+  local function eachLine(code)
+    return tostring(code):sub(5):gmatch('(%d+),(%d+),(item:[%d:%-]+)')
+  end
+  local function lineName(id,key)
+    local scan=A:CurrentStock()
+    for _,item in ipairs(scan and scan.items or {}) do
+      if item.itemKey==key then
+        local link=item.itemLink or (A.StockItemLink and A:StockItemLink(item))
+        local name=type(link)=='string' and link:match('|h%[([^%]]+)%]')
+        if name then return name,item.count end
+        return (GetItemInfo(tonumber(id))) or A:Tr('Item %s'):format(id),item.count
+      end
+    end
+    return (GetItemInfo(tonumber(id))) or A:Tr('Item %s'):format(id),0
+  end
+  -- Tells the member about an order that came from the game; false for others.
+  function A:ReplyToOrder(number,code)
+    local from=self.db and store('orderOrigin')[number]
+    if not from then return false end
+    post(from.to,from.oid,('R|%s|%s|%d'):format(from.oid,code,number))
+    return true
+  end
+  -- The website has answered for an order accepted here.
+  function A:AcceptedOrderAnswered(e,number,err)
+    local from=store('viaOrders')[e.clientKey];if not from then return end
+    store('viaOrders')[e.clientKey]=nil
+    if number then
+      store('orderOrigin')[number]={oid=from.oid,to=from.to,at=now()}
+      post(from.to,from.oid,('R|%s|A|%d'):format(from.oid,number))
+    else
+      post(from.to,from.oid,('R|%s|F|0'):format(from.oid))
+      self:Message(A:Tr('Die Bestellung von %s konnte nicht angelegt werden: %s'):format(short(from.to),ERRORS[err] and A:Tr(ERRORS[err]) or tostring(err)))
+    end
+  end
+  function A:AcceptOrderRequest(oid)
+    local q
+    for _,x in ipairs(self:OrderRequests()) do if x.id==oid then q=x end end
+    if not q then return end
+    local g,r=self:CurrentGuild()
+    if self:ConnectionFor(g,r) then
+      self.db.orderOutbox=self.db.orderOutbox or {}
+      if #self.db.orderOutbox>=MAX_OUTBOX then return self:Message(A:Tr('Zu viele Bestellungen warten auf Übertragung. Bitte /reload ausführen und den Companion laufen lassen.')) end
+      local key=('ig-%d-%s'):format(time(),randomTag())
+      table.insert(self.db.orderOutbox,{clientKey=key,code=q.code,character=clean(q.character,80),note='',createdAt=time(),guild=g,guildRealm=r,urgent=q.urgent,via=true})
+      store('viaOrders')[key]={oid=oid,to=q.from,at=now()}
+      post(q.from,oid,('R|%s|A|0'):format(oid))
+      removeRequest(oid)
+      if #self:OrderRequests()==0 then self:OfferReload(A:Tr('Bestellung angenommen. Jetzt an die Website übertragen, damit du sie ausgeben kannst?')) end
+    else
+      local id;repeat id=math.random(100000,999999) until not self:LocalOrder(id) and not store('manageSent')[id]
+      local lines={}
+      for item,qty,key in eachLine(q.code) do lines[#lines+1]={itemId=tonumber(item),qty=tonumber(qty),name=(lineName(item,key))} end
+      table.insert(store('localOrders'),{id=id,recipient=q.character,requester=q.character,lines=lines,urgent=q.urgent,createdAt=q.at,guild=g,guildRealm=r})
+      store('orderOrigin')[id]={oid=oid,to=q.from,at=now()}
+      store('manageSeen')[id]=true
+      self:ReplyToOrder(id,'A')
+      removeRequest(oid)
+      self:Message(A:Tr('Bestellung #%d von %s angenommen. Öffne die Gildenbank, um sie zu entnehmen.'):format(id,short(q.from)))
+    end
+    if self.UpdateMinimapBadge then self:UpdateMinimapBadge() end
+    refresh()
+  end
+  function A:DeclineOrderRequest(oid)
+    local q=removeRequest(oid);if not q then return end
+    post(q.from,oid,('R|%s|N|0'):format(oid))
+    if self.UpdateMinimapBadge then self:UpdateMinimapBadge() end
+    refresh()
+  end
+  function A:ShowOrderRequest()
+    local list=self:OrderRequests();local q=list[1]
+    if not q then if box then box:Hide() end return end
+    if not box then
+      box=self:BuildDialog('BanklordOrderRequest')
+      local function button(caption,point,x,fn)
+        local b=CreateFrame('Button',nil,box,'UIPanelButtonTemplate');b:SetSize(112,24);b:SetPoint(point,x,18);b:SetText(A:Tr(caption))
+        b:SetScript('OnClick',function() local oid=box.oid;box:Hide();if fn then fn(oid);if #A:OrderRequests()>0 then A:ShowOrderRequest() end end end)
+      end
+      box.no:Hide()
+      button('Annehmen','BOTTOMLEFT',22,function(oid) A:AcceptOrderRequest(oid) end)
+      button('Ablehnen','BOTTOM',0,function(oid) A:DeclineOrderRequest(oid) end)
+      button('Später','BOTTOMRIGHT',-22)
+      if type(UISpecialFrames)=='table' then table.insert(UISpecialFrames,'BanklordOrderRequest') end
+    end
+    box.oid=q.id
+    local out,n={},0
+    for item,qty,key in eachLine(q.code) do
+      n=n+1
+      if n<=8 then local name,have=lineName(item,key);out[n]=A:Tr('%s× %s (in der Bank: %d)'):format(qty,name,have) end
+    end
+    if n>8 then out[9]=A:Tr('… und %d weitere'):format(n-8) end
+    box:SetSize(400,130+#out*15)
+    box.text:SetText((q.urgent and '|cffff6060'..A:Tr('Dringend')..'|r\n' or '')..A:Tr('%s möchte bestellen:'):format(short(q.from))..'\n\n'..table.concat(out,'\n')..(#list>1 and '\n\n'..A:Tr('Noch %d weitere Anfragen'):format(#list-1) or ''))
+    if #list>1 then box:SetSize(400,160+#out*15) end
+    box:Show()
+  end
+  local function announceRequests()
+    local fresh
+    for _,q in ipairs(A:OrderRequests()) do if not shown[q.id] then fresh=true end end
+    if not fresh or inCombat() then return end
+    for _,q in ipairs(A:OrderRequests()) do shown[q.id]=true end
+    A:ShowOrderRequest()
+  end
+  local function requested(sender,oid,urgent,code)
+    if not A:IsBankManager() then return post(sender,oid,('R|%s|B|0'):format(oid)) end
+    for _,from in pairs(store('orderOrigin')) do if from.oid==oid then return end end
+    for _,from in pairs(store('viaOrders')) do if from.oid==oid then return end end
+    local list,mine=store('orderRequests'),0
+    for _,q in ipairs(list) do if q.id==oid then return end;if q.from==sender then mine=mine+1 end end
+    if #list>=MAX_REQUESTS or mine>=MAX_PER_PLAYER or not A:ValidOrderCode(code) then return post(sender,oid,('R|%s|F|0'):format(oid)) end
+    local g,r=A:CurrentGuild()
+    list[#list+1]={id=oid,from=sender,character=A:RosterMember(sender) or sender,code=code,urgent=urgent or nil,at=time(),guild=g,guildRealm=r}
+    A:Alert(A:Tr('Neue Bestellanfrage von %s.'):format(short(sender)))
+    if A.UpdateMinimapBadge then A:UpdateMinimapBadge(true) end
+    announceRequests()
+  end
+  local function withdrawn(sender,oid)
+    local q=removeRequest(oid)
+    if q then if box and box.oid==oid then box:Hide() end return A:Message(A:Tr('%s hat eine Bestellung zurückgezogen.'):format(short(sender))) end
+    for key,from in pairs(store('viaOrders')) do
+      if from.oid==oid then
+        for i,e in ipairs(A.db.orderOutbox or {}) do
+          -- Not saved yet: nothing has reached the website.
+          if e.clientKey==key and (e.createdAt or 0)>=(A.loadedAt or 0) then
+            table.remove(A.db.orderOutbox,i);store('viaOrders')[key]=nil
+            return A:Message(A:Tr('%s hat eine Bestellung zurückgezogen.'):format(short(sender)))
+          end
+        end
+      end
+    end
+    for number,from in pairs(store('orderOrigin')) do
+      if from.oid==oid then
+        local o=A:LocalOrder(number)
+        if o and not o.closed and not store('manageTaken')[number] and not store('manageProgress')[number] then
+          o.closed=time();return A:Message(A:Tr('%s hat Bestellung #%d zurückgezogen.'):format(short(sender),number))
+        end
+        if not store('manageSent')[number] then A:Message(A:Tr('%s möchte Bestellung #%d nicht mehr. Bitte lehne sie unter „Aufträge“ ab.'):format(short(sender),number)) end
+      end
+    end
+  end
+
+  -- Messages --------------------------------------------------------------------
+  function A:ReceiveOrderMessage(prefix,payload,channel,sender)
+    if prefix~=PREFIX or type(payload)~='string' or type(sender)~='string' or #payload>255 or not self.db then return end
+    if channel=='GUILD' then
+      if payload~='W|1' or not self:IsBankManager() or short(sender):lower()==short(self:PlayerName()):lower() then return end
+      if lastReply[sender] and now()-lastReply[sender]<15 then return end
+      lastReply[sender]=now()
+      if C_Timer then C_Timer.After(math.random()*2,function() A:CommSend(PREFIX,'M|1','WHISPER',sender,nil,{ttl=20}) end) end
+      return
+    end
+    if channel~='WHISPER' then return end
+    -- The sender name is set by the game server; only members of this guild count.
+    -- Without roster nothing is confirmed and the other side simply tries again.
+    if not self:RosterMember(sender) then return end
+    if payload=='M|1' then
+      for _,o in ipairs(store('gameOrders')) do
+        if o.open and o.status=='waiting' and o.character==meKey() and A.SameGuild(o) then
+          o.status,o.to,o.by='sending',sender,short(sender)
+          post(sender,o.id,('O|%s|%d|%s'):format(o.id,o.urgent and 1 or 0,o.code))
+        end
+      end
+      return refresh()
+    end
+    local acked=payload:match('^K|(%d+)$')
+    if acked then
+      for i,m in ipairs(store('gameMail')) do
+        if m.mid==acked and m.to==sender then
+          table.remove(store('gameMail'),i)
+          local o=m.body:sub(1,1)=='O' and find(m.oid)
+          if o and o.status=='sending' then o.status='asked';refresh() end
+          return
+        end
+      end
+      return
+    end
+    local mid,i,total,chunk=payload:match('^P|(%d+)|(%d+)|(%d+)|(.+)$')
+    i,total=tonumber(i),tonumber(total)
+    if not mid or #mid>20 or total<1 or total>MAX_PARTS or i<1 or i>total or #chunk>PART then return end
+    local got=store('gameGot')
+    if not got[mid] then
+      local key=sender..mid
+      if not parts[key] then
+        local n=0;for k,s in pairs(parts) do if now()-s.at>300 then parts[k]=nil else n=n+1 end end
+        if n>=20 then return end
+        parts[key]={at=now(),n=0}
+      end
+      local s=parts[key]
+      if not s[i] then s[i]=chunk;s.n=s.n+1 end
+      if s.n<total then return end
+      parts[key]=nil;got[mid]=now()
+      local body=table.concat(s,'',1,total)
+      local oid,urgent,code=body:match('^O|(%d+)|([01])|(.+)$')
+      if oid then requested(sender,oid,urgent=='1',code)
+      elseif body:match('^X|%d+$') then withdrawn(sender,body:sub(3))
+      else
+        local about,answer,number=body:match('^R|(%d+)|(%u)|(%d+)$')
+        if about then answered(sender,about,answer,tonumber(number)) end
+      end
+      refresh()
+    end
+    self:CommSend(PREFIX,'K|'..mid,'WHISPER',sender)
+  end
+
+  function A:OrderTick()
+    if not self.db or not (IsInGuild and IsInGuild()) then return end
+    local waiting=false
+    for _,o in ipairs(store('gameOrders')) do
+      if o.open and o.character==meKey() and A.SameGuild(o) then
+        if o.status=='sending' then
+          for _,m in ipairs(store('gameMail')) do
+            if m.oid==o.id and m.body:sub(1,1)=='O' and (m.tries>=4 or self:GuildMemberOnline(m.to)==false) then reassign(o);break end
+          end
+        end
+        if o.status=='waiting' then waiting=true end
+      end
+    end
+    drop(function(m) return now()-m.at>KEEP end)
+    for _,m in ipairs(store('gameMail')) do if due(m) and self:GuildMemberOnline(m.to)~=false then transmit(m) end end
+    if waiting then search() end
+    announceRequests()
+  end
+  function A:InitGameOrders()
+    local reg=(C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix) or RegisterAddonMessagePrefix
+    if reg then pcall(reg,PREFIX) end
+    for k,at in pairs(store('gameGot')) do if now()-at>2*KEEP then store('gameGot')[k]=nil end end
+    for _,name in ipairs({'orderOrigin','viaOrders'}) do for k,v in pairs(store(name)) do if now()-(v.at or 0)>60*86400 then store(name)[k]=nil end end end
+    local function prune(list,old) for i=#list,1,-1 do if old(list[i]) then table.remove(list,i) end end end
+    prune(store('localOrders'),function(o) return o.closed and time()-o.closed>7*86400 end)
+    prune(store('gameOrders'),function(o) return time()-(o.changed or o.at)>(o.open and 60 or 14)*86400 end)
+    prune(store('orderRequests'),function(q) return time()-q.at>30*86400 end)
+    if self.orderTimer or not (C_Timer and C_Timer.After) then return end
+    self.orderTimer=true
+    local function again() A:OrderTick();C_Timer.After(60,again) end
+    C_Timer.After(20,again)
+  end
 end

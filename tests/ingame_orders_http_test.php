@@ -81,6 +81,15 @@ $ok(!isset($r['ingame_orders']["ig-$now-other1"]),'order tagged for another guil
 $ok(($r['ingame_state']['guild']['name']??'')==='Demo Guild','state names its guild');
 $c=$db->prepare("SELECT GROUP_CONCAT(name ORDER BY name) FROM characters WHERE guild_id=? AND user_id=?");$c->execute([$g,$member]);
 $ok($c->fetchColumn()==='Mainchar,Testchar','only characters of this guild are linked');
+// Order accepted in game for a guild mate without Companion: managers only, never linked to their account.
+$via=fn($k)=>"BanklordDB = {[\"orderOutbox\"]={{[\"clientKey\"]=\"ig-$now-$k\",[\"code\"]=\"BL1|2589,1,item:2589:0:0:0:0:0:0:0:0\",[\"character\"]=\"Gastchar-Everlook\",[\"note\"]=\"\",[\"createdAt\"]=$now,[\"via\"]=true}}}";
+[$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$tok,$via('via001'));
+$ok(($r['ingame_orders']["ig-$now-via001"]['error']??'')==='FORBIDDEN','members cannot order for others '.json_encode($r['ingame_orders']??null));
+[$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$mtok,$via('via002'));
+$vo=$r['ingame_orders']["ig-$now-via002"]['order_id']??0;
+$ok($vo>0 && $db->query("SELECT recipient FROM orders WHERE id=$vo")->fetchColumn()==='Gastchar-Everlook','manager order goes to the member');
+$ok((int)$db->query("SELECT COUNT(*) FROM characters WHERE guild_id=$g AND name='Gastchar'")->fetchColumn()===0,'character not linked to the manager');
+$db->exec("UPDATE orders SET status='cancelled' WHERE id=$vo");
 // Website order: recipient character is mandatory and must be the member's own.
 $db->prepare("INSERT INTO users (email,password_hash,display_name) VALUES (?,?,'Web')")->execute(["web$g@x.invalid",password_hash('test-password-123',PASSWORD_DEFAULT)]);$web=(int)$db->lastInsertId();
 $db->prepare("INSERT INTO guild_memberships (guild_id,user_id,role) VALUES (?,?,'member')")->execute([$g,$web]);
