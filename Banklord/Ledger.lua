@@ -34,7 +34,7 @@ function A:ReadBankLog()
   local guild = GetGuildInfo and GetGuildInfo("player")
   if not guild then return end
   local now = time()
-  local log = {guild = guild, realm = GetRealmName and GetRealmName() or "", capturedAt = now, items = {}, gold = {}, prices = {}}
+  local log = {guild = guild, realm = A:RealmName(), capturedAt = now, items = {}, gold = {}, prices = {}}
   local tabs = type(GetNumGuildBankTabs) == "function" and GetNumGuildBankTabs() or 0
   for tab = 1, math.min(tabs, 8) do
     local n = type(GetNumGuildBankTransactions) == "function" and GetNumGuildBankTransactions(tab) or 0

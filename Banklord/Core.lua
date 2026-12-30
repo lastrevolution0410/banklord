@@ -8,7 +8,7 @@ end
 -- Read-only bank interaction detection; no protected actions or network requests.
 Banklord = Banklord or {}
 local A = Banklord
-A.version = "0.16.8"
+A.version = "0.17.0"
 A.bankOpen = false
 A.lastBankEvent = "noch keines" -- display-only default, translated in Debug()
 A.frame = CreateFrame("Frame")
@@ -133,7 +133,6 @@ function A:EndAutomaticBankSession()
   self.autoOpenRetries = 0
 end
 
--- retail, mop_classic, anniversary (TBC), forever or classic_era, from the client's interface number.
 -- WoW Forever characters have a first and a last name ("Shalicia Deláluna").
 function A:PlayerName()
   if self:GameFlavor() == "forever" and type(GetUnitName) == "function" then
@@ -143,6 +142,26 @@ function A:PlayerName()
   return type(UnitName) == "function" and UnitName("player") or nil
 end
 
+-- WoW Forever has no realms. The website still needs one per character, so a
+-- fixed placeholder stands in; it is never shown and never used for mail.
+function A:RealmName()
+  local realm = type(GetRealmName) == "function" and GetRealmName() or ""
+  if (realm == nil or realm == "") and self:GameFlavor() == "forever" then return "Forever" end
+  return realm or ""
+end
+
+-- Name without realm. WoW Forever may hand out "First Last" or "First-Last".
+function A:PlainName(name)
+  local n = tostring(name or "")
+  if self:GameFlavor() == "forever" then
+    if not n:find(" ", 1, true) then n = n:gsub("%-", " ", 1) end
+    return (n:gsub("%-.*$", ""))
+  end
+  if Ambiguate then n = Ambiguate(n, "none") end
+  return n:match("^[^-]+") or n
+end
+
+-- retail, mop_classic, anniversary (TBC), forever or classic_era, from the client's interface number.
 function A:GameFlavor()
   local toc = type(GetBuildInfo) == "function" and select(4, GetBuildInfo()) or 0
   toc = tonumber(toc) or 0
@@ -210,7 +229,7 @@ function A:OnEvent(event, ...)
     if A.ReceiveJoinMessage then A:ReceiveJoinMessage(...) end
   elseif event == "GUILDBANKBAGSLOTS_CHANGED" then
     if A.ScanEvent then A:ScanEvent() end
-    if A.manageMode=='bank' and A.RefreshManagePanel then A:RefreshManagePanel() end
+    if A.manageMode=='bank' and A.QueueManageRefresh then A:QueueManageRefresh() end
   end
 end
 F:SetScript("OnEvent", function(_, event, ...) A:OnEvent(event, ...) end)

@@ -6,12 +6,12 @@ declare(strict_types=1);
  * requires an unmodified release archive and backs up SQL + files outside webroot.
  * This is NOT a remotely self-updating endpoint.
  */
-const BANKLORD_VERSION='1.12.20';
-const BANKLORD_PAYLOAD_SHA256 = '4747ad32006a30c6cb6179d4cd49bc7c065bd0ac22aa0642ea896a02db37b297';
+const BANKLORD_VERSION='1.13.0';
+const BANKLORD_PAYLOAD_SHA256 = 'f376b7afc6eda46921e52e9b924897c0ad59f6c3bd648cd66b4c867b52208a17';
 const BANKLORD_FILE_DIGESTS = [
     'backend/bin/bootstrap.php' => 'fecb24898873e1e77cd01f2a2827416c6f45db47dc32f03f17f0f07be5fe661d',
     'backend/public/app.css' => '5ec46399659e20668ff42dd6e41f64736c56b7254f81bcc3c3be54c7158dd566',
-    'backend/public/app.html' => '34fa18b4a5a5e6b259a7211c288837a006135aa871c1214155a1cd6ccef93f3d',
+    'backend/public/app.html' => 'aa93731a74b4b02ea293bef14be158b62c003f8bf6d5da50c5a33a6df0fb148e',
     'backend/public/app.js' => '42ecd5169e382e8866e7de2ec566abd774e55e934d8100b0b08b77a32dab1e05',
     'backend/public/import.css' => '102ab8535ade1eb3e2f2dff92c1a2b5288e011527b00094d08a5aafc2b35e83c',
     'backend/public/import.html' => 'f98c790170cd69d00295ea1050da6b3e3d67958dfd0b63e81059081f822c3c76',
@@ -72,7 +72,7 @@ const BANKLORD_FILE_DIGESTS = [
     'backend/src/ScanStaging.php' => 'a0cde139466e12a55e6618622fdff5522b030cdf78dd2cdde94d77764920ed03',
     'backend/src/StockReconciliation.php' => 'e3cd7f85b0328e47efc7938e5a594c85cbda06fba49513436b858f6093c9cc81',
     'backend/src/UpstreamUpdater.php' => '7af1aa325687c972101781b7b1b83cd8545563bdec0a7c084266a6d6e37dae80',
-    'backend/src/Version.php' => '8000a61630ad33ee65584b344cdcecd77f4e359883a0f4163059dcc8b733a0e6',
+    'backend/src/Version.php' => 'd6fe63e26f06f4c6e94f2348c95e110c2d3dd06b02e0fa7a96877762ee57a6f7',
     'backend/src/WebUpdater.php' => '60c07a88cffc83b1670a249d012a07f67db7841025c8a124d2811087d3e8632d',
     'backend/src/doc_README.en.md' => '4065719a346b8dd85e4a58a42b062a75f1b9cbf75d10ab1b6f9581afe792153e',
     'backend/src/doc_README.md' => 'f226577658cbc253ce43bdf851b2755a36acef5b6ac9c173333351e1d8b202ee',
@@ -88,8 +88,8 @@ const BANKLORD_FILE_DIGESTS = [
     'backend/src/doc_installation.md' => '4779617e6fdf9f885b8afd8b46448fdc7e756452bb69750eb38fdcc868a4408a',
     'backend/src/doc_mitglieder.en.md' => '2cf845eb4cac8d5dfe695bdb54192b040fc09198ff9018436f5956c8b489839e',
     'backend/src/doc_mitglieder.md' => '37777dadb4f98116f5309e86fecbeb9774f825dd47b6a8f5581beb155f7e0f58',
-    'backend/src/doc_neuigkeiten.en.md' => '0630cc34ffab52986edab9dfc886a4bcca07b8ed0716df9aad1ed89c79336145',
-    'backend/src/doc_neuigkeiten.md' => 'a9b008a7bb568c278beaa85eb4245b73dc03508d76d5b053aa9d0ba3b0b4526e',
+    'backend/src/doc_neuigkeiten.en.md' => 'ad69c883c3f3b891f9b89ee4b02100b904dea2096089678ce623f971979defcc',
+    'backend/src/doc_neuigkeiten.md' => '76e3354cd7272330f0274cb11f359c3510b01ff53d5c537d971608a25c3fc37a',
     'backend/src/doc_selbst-hosten.en.md' => '6e7421aa57fff2fc00e68e1e6deacf7f6e2bbe44bbde9fad752e95b5a2d816a6',
     'backend/src/doc_selbst-hosten.md' => 'f3a963c08cfc1b58c11077de0cb40dcb7e4fed8fee585188cd5fe77fbe451e70',
     'backend/src/doc_sicherheit.en.md' => 'ca3d216d62eaa250fed4a08ea4dd0dfe400d0f3456cca37b8cf7becd1038a3b0',

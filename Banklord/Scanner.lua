@@ -99,6 +99,10 @@ function A:RefreshScanProgress()
   if self.RefreshUI then self:RefreshUI() end
 end
 
+-- Step-by-step lines only for scans started by hand; the automatic scan at the
+-- bank reports its result (and problems) and otherwise keeps the chat clean.
+function A:ScanNote(text) if not self.scanQuiet then self:Message(text) end end
+
 function A:AbortScan(reason)
   local run = self.scanRun
   if not run then return end
@@ -163,7 +167,7 @@ function A:_FinishScan()
     while #self.db.fullScans > MAX_STORED_RUNS do table.remove(self.db.fullScans, 1) end
     self:Message(A:Tr("Scan beendet: %d/%d lesbare Fächer, %d belegte Slots, %d unterschiedliche Item-Varianten. Status=%s."):format(
       result.scannedTabs, result.eligibleTabs, result.occupiedSlots, #result.items, result.quality))
-    self:Message(A:Tr("Lokal erfasst. Companion überträgt automatisch nach /reload oder Logout."))
+    self:ScanNote(A:Tr("Lokal erfasst. Companion überträgt automatisch nach /reload oder Logout."))
   else
     self:Message(A:Tr("Scan fehlgeschlagen: keine vollständigen Fach-Daten empfangen. Alter Snapshot bleibt bestehen."))
   end
@@ -226,7 +230,7 @@ function A:_RequestTab()
   run.settleSerial = 0
   run.retries = run.retries + 1
   self.pendingTab = tab
-  self:Message(A:Tr("Lese Fach %d/%d: %s (#%d; Versuch %d)."):format(
+  self:ScanNote(A:Tr("Lese Fach %d/%d: %s (#%d; Versuch %d)."):format(
     run.cursor, #run.queue, tostring(tabName), tab, run.retries))
   self:RefreshScanProgress()
   local ok, err = pcall(QueryGuildBankTab, tab)
@@ -235,7 +239,7 @@ function A:_RequestTab()
     local current = self.scanRun
     if not current or current.id ~= runId or current.token ~= token or not current.waiting then return end
     if current.retries <= MAX_TAB_RETRIES then
-      self:Message(A:Tr("Fach %s: keine eindeutige Datenaktualisierung; erneuter Versuch."):format(tostring(tab)))
+      self:ScanNote(A:Tr("Fach %s: keine eindeutige Datenaktualisierung; erneuter Versuch."):format(tostring(tab)))
       self:_RequestTab()
     else
       self:_TabFailed("Timeout ohne bestätigtes Bankereignis")
@@ -274,7 +278,7 @@ function A:ScanEvent()
       local second = ScanSlotData(rr.currentTab)
       if first.signature ~= second.signature then
         -- Wait for another update or timeout/retry, never save shifting data.
-        self:Message(A:Tr("Fach %s: Daten noch in Änderung, warte weiter."):format(tostring(rr.currentTab)))
+        self:ScanNote(A:Tr("Fach %s: Daten noch in Änderung, warte weiter."):format(tostring(rr.currentTab)))
         return
       end
       local tab = rr.currentTab
@@ -290,7 +294,7 @@ function A:ScanEvent()
         quality = second.uncertain and "partial" or "unverified",
         items = second.items,
       }
-      self:Message(A:Tr("Fach %s: %d belegte Slots (%s)."):format(tostring(tab), #second.items,
+      self:ScanNote(A:Tr("Fach %s: %d belegte Slots (%s)."):format(tostring(tab), #second.items,
         rr.tabs[tab].quality))
       if not Schedule(RETRY_DELAY_SECONDS, function()
         if self.scanRun and self.scanRun.id == runId then self:_ScanNextTab() end
@@ -305,9 +309,7 @@ function A:StartScan(mode, auto)
   if not self.db then return self:Message(A:Tr("Datenbank noch nicht bereit.")) end
   if not self:IsGuildBankOpen() then return self:Message(A:Tr("Bitte zuerst die Gildenbank öffnen. /banklord debug")) end
   local guild = GetGuildInfo and GetGuildInfo("player")
-  local realm = GetRealmName and GetRealmName()
-  -- WoW Forever has no realms: the guild name alone identifies the guild.
-  if (not realm or realm == "") and self.GameFlavor and self:GameFlavor() == "forever" then realm = "Forever" end
+  local realm = self:RealmName()
   if not guild or guild == "" or not realm or realm == "" then
     -- Right after login the guild name can still be unknown: ask the server and retry quietly.
     if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) elseif GuildRoster then pcall(GuildRoster) end
@@ -352,7 +354,8 @@ function A:StartScan(mode, auto)
     realm = realm, character = self:PlayerName(),
     originalTab = selected, mode = mode, startedAt = time(),
   }
-  self:Message(A:Tr(mode == "current" and "Starte Einzelfachscan: %d lesbare Fächer, %d übersprungen."
+  self.scanQuiet = auto and true or nil
+  self:ScanNote(A:Tr(mode == "current" and "Starte Einzelfachscan: %d lesbare Fächer, %d übersprungen."
     or "Starte Gesamtscan: %d lesbare Fächer, %d übersprungen."):format(#queue, skipped))
   self:_ScanNextTab()
 end

@@ -46,7 +46,7 @@ function A:SubmitCartOrder()
   if #self.db.orderOutbox>=MAX_OUTBOX then
     return self:Message(A:Tr('Zu viele Bestellungen warten auf Übertragung. Bitte /reload ausführen und den Companion laufen lassen.'))
   end
-  local realm=type(GetRealmName)=='function' and GetRealmName() or ''
+  local realm=self:RealmName()
   local name=self:PlayerName() or ''
   local guild,guildRealm
   if self.CurrentGuild then guild,guildRealm=self:CurrentGuild() end
@@ -152,14 +152,14 @@ function A:ShowOrderTooltip(owner,row)
       if (l.fulfilled or 0)>0 then detail=detail..A:Tr(' · %d ausgegeben'):format(l.fulfilled) end
       GameTooltip:AddDoubleLine(l.name or A:Tr('Item %s'):format(tostring(l.itemId)),detail,.98,.97,.92,.87,.84,.78)
     end
+    if A.IsCancellable and A:IsCancellable(row.order) then
+      GameTooltip:AddLine(A:Tr('Rechtsklick: Bestellung stornieren.'),.87,.84,.78,true)
+    end
   elseif row.code then
     for part in tostring(row.code):sub(5):gmatch('[^|]+') do
       local id,qty=part:match('^(%d+),(%d+),')
       local name=id and type(GetItemInfo)=='function' and GetItemInfo(tonumber(id)) or A:Tr('Item %s'):format(tostring(id))
       GameTooltip:AddDoubleLine(name,A:Tr('%s Stück'):format(qty or '?'),.98,.97,.92,.87,.84,.78)
-    end
-    if A.IsCancellable and A:IsCancellable(row.order) then
-      GameTooltip:AddLine(A:Tr('Rechtsklick: Bestellung stornieren.'),.87,.84,.78,true)
     end
   elseif row.failure then
     GameTooltip:AddLine(A:Tr('Rechtsklick in der Liste entfernt die Meldungen.'),.87,.84,.78,true)

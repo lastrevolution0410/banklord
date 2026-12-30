@@ -6,6 +6,61 @@ local A=Banklord
 local PREFIX='BLNEW1'
 local MAX_ROWS=10
 
+-- Own dialogs ------------------------------------------------------------
+-- Not Blizzard's StaticPopup: addon code in those shared popups can get the
+-- addon blocked, above all with the controller interface.
+local function buildDialog(name)
+  local f=CreateFrame('Frame',name,UIParent,BackdropTemplateMixin and 'BackdropTemplate' or nil)
+  f:SetSize(400,150);f:SetPoint('TOP',UIParent,'TOP',0,-150);f:SetFrameStrata('DIALOG');f:EnableMouse(true)
+  if f.SetBackdrop then
+    f:SetBackdrop({bgFile='Interface\\DialogFrame\\UI-DialogBox-Background',edgeFile='Interface\\DialogFrame\\UI-DialogBox-Border',tile=true,tileSize=32,edgeSize=24,insets={left=6,right=6,top=6,bottom=6}})
+  end
+  f.text=f:CreateFontString(nil,'OVERLAY','GameFontHighlight')
+  f.text:SetPoint('TOPLEFT',20,-20);f.text:SetWidth(360);f.text:SetJustifyH('CENTER')
+  f.no=CreateFrame('Button',nil,f,'UIPanelButtonTemplate')
+  f.no:SetSize(150,24);f.no:SetPoint('BOTTOMRIGHT',-24,18)
+  f:Hide()
+  return f
+end
+local confirmBox
+function A:Confirm(text,fn)
+  if not confirmBox then
+    confirmBox=buildDialog('BanklordConfirm')
+    confirmBox.yes=CreateFrame('Button',nil,confirmBox,'UIPanelButtonTemplate')
+    confirmBox.yes:SetSize(150,24);confirmBox.yes:SetPoint('BOTTOMLEFT',24,18)
+    confirmBox.yes:SetScript('OnClick',function() confirmBox:Hide();local f=confirmBox.fn;confirmBox.fn=nil;if f then f() end end)
+    confirmBox.no:SetScript('OnClick',function() confirmBox.fn=nil;confirmBox:Hide() end)
+    if type(UISpecialFrames)=='table' then table.insert(UISpecialFrames,'BanklordConfirm') end
+  end
+  confirmBox.fn=fn
+  confirmBox.text:SetText(text)
+  confirmBox.yes:SetText(YES or 'Ja');confirmBox.no:SetText(NO or 'Nein')
+  confirmBox:Show()
+end
+
+-- WoW reports calls it refused. Remember which one it was, so a bug report
+-- names the exact spot instead of "Banklord was blocked".
+function A:RecordBlocked(event,addon,func)
+  if addon~='Banklord' or not self.db then return end
+  local list=type(self.db.blockedCalls)=='table' and self.db.blockedCalls or {}
+  self.db.blockedCalls=list
+  local pad=C_GamePad and C_GamePad.IsEnabled and C_GamePad.IsEnabled() and true or false
+  list[#list+1]={at=time(),call=tostring(func or '?'):sub(1,80),step=self.lastStep or '-',gamepad=pad,version=self.version,
+    combat=InCombatLockdown and InCombatLockdown() and true or false}
+  while #list>5 do table.remove(list,1) end
+  if not self.blockedHintShown then
+    self.blockedHintShown=true
+    self:Message(A:Tr('WoW hat eine Aktion von Banklord gesperrt (%s). Bitte „Ignorieren“ wählen und unter „Hilfe“ einen Fehler melden – die Technikdaten hängen automatisch an.'):format(tostring(func or '?')))
+  end
+end
+function A:TechnicalNote()
+  local out={}
+  for _,b in ipairs(self.db and type(self.db.blockedCalls)=='table' and self.db.blockedCalls or {}) do
+    out[#out+1]=('%s @%s v%s%s%s'):format(b.call,b.step,tostring(b.version),b.gamepad and ' Controller' or '',b.combat and ' Kampf' or '')
+  end
+  return #out>0 and '\n\n[Technik] gesperrt: '..table.concat(out,'; ') or ''
+end
+
 -- Bags -------------------------------------------------------------------
 local function bagSlots(bag)
   if C_Container and C_Container.GetContainerNumSlots then return C_Container.GetContainerNumSlots(bag) or 0 end
@@ -68,7 +123,7 @@ end
 -- Remember character + guild so the website can offer it as order recipient.
 function A:RememberCharacter()
   if not self.db or not UnitName then return end
-  local name,realm=self:PlayerName(),GetRealmName and GetRealmName() or ''
+  local name,realm=self:PlayerName(),self:RealmName()
   if not name or name=='' or realm=='' then return end
   local chars,key=store('characters'),name..'-'..realm:gsub('%s','')
   local guild,guildRealm=self:CurrentGuild()
@@ -184,6 +239,8 @@ function A:ReconcileManage()
     if not r then keep[#keep+1]=row
     elseif r.error and r.error~='unknown' then
       done[row.order]=nil
+      -- A rejection the website refused leaves the order open again.
+      if row.action=='reject' then store('manageSent')[row.order]=nil;store('manageRejected')[row.order]=nil end
       self:Message(A:Tr('Bestellung #%d konnte nicht gebucht werden: %s'):format(row.order,A:TrReason(r.error)))
     end
   end
@@ -293,7 +350,7 @@ end
 local CLAIM_WINDOW,CLAIM_TTL,SENT_TTL=3,6*3600,30*86400
 local function now() return (GetServerTime and GetServerTime()) or time() end
 local function lname(s) return (tostring(s or ''):gsub("[%s'%-]",''):lower()) end
-local function short(n) n=tostring(n or ''); if Ambiguate then n=Ambiguate(n,'none') end; return (n:match('^[^-]+') or n) end
+local function short(n) return A:PlainName(n) end
 local function meName() return A:PlayerName() or '?' end
 local function guildSend(payload)
   local f=(C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
@@ -378,11 +435,12 @@ function A:MarkOrderPartlySent(id,items)
 end
 
 -- The member learns right away that the mail is on its way (whisper to the recipient).
+local mailRecipient
 function A:NotifyRecipient(o,partial)
-  local name,realm=tostring(o and o.recipient or ''):match('^([^-]+)-?(.*)$')
-  if not name or name=='' then return end
-  local own=(GetRealmName and GetRealmName() or ''):gsub('%s','')
-  local to=(realm=='' or realm:gsub('%s','')==own) and name or name..'-'..realm:gsub('%s','')
+  local to=o and mailRecipient(o)
+  if not to then return end
+  -- WoW Forever: whisper to the name exactly as the guild roster spells it.
+  if self:GameFlavor()=='forever' then local _,raw=self:RosterMember(to);to=raw or to end
   local f=(C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
   if f then pcall(f,PREFIX,('S|%d|%d'):format(o.id,partial and 1 or 0),'WHISPER',to) end
 end
@@ -416,12 +474,7 @@ function A:CancelOwnOrder(id)
   for _,o in ipairs(state().orders or {}) do if type(o)=='table' and o.id==id and sameGuild(o) then found=o end end
   if not found then return self:Message(A:Tr('Keine eigene Bestellung #%d gefunden.'):format(id or 0)) end
   if not CANCELLABLE[found.status] or store('orderCancelPending')[id] then return self:Message(A:Tr('Bestellung #%d kann nicht mehr storniert werden.'):format(id)) end
-  if StaticPopupDialogs and StaticPopup_Show then
-    StaticPopupDialogs.BANKLORD_CANCEL={button1=YES or 'Ja',button2=NO or 'Nein',timeout=0,whileDead=true,hideOnEscape=true,preferredIndex=3,
-      text=A:Tr('Bestellung #%d stornieren?\n\nBereits verschickte Gegenstände bleiben bei dir.'):format(id):gsub('%%','%%%%'),
-      OnAccept=function() A:ConfirmCancel(id) end}
-    StaticPopup_Show('BANKLORD_CANCEL')
-  else self:ConfirmCancel(id) end
+  self:Confirm(A:Tr('Bestellung #%d stornieren?\n\nBereits verschickte Gegenstände bleiben bei dir.'):format(id),function() A:ConfirmCancel(id) end)
 end
 function A:ConfirmCancel(id)
   self:QueueManageAction(id,'cancel',nil,true)
@@ -715,9 +768,27 @@ function A:StartWithdraw(orders,partial)
   self:WithdrawStep()
 end
 
+-- Count only what really arrived in the bags. WoW refuses silently when the
+-- daily limit is used up or the rank may not withdraw. false = still waiting.
+function A:SettleWithdraw(w,final)
+  local c=w.check
+  if not c then return true end
+  local got=math.max(0,math.min(c.take,bagCount(c.job.item)-c.before))
+  if got<c.take and not final and c.tries<5 then c.tries=c.tries+1;return false end
+  w.check=nil
+  if got>0 then
+    local progress=store('manageProgress')
+    progress[c.job.order]=progress[c.job.order] or {}
+    progress[c.job.order][c.job.item]=(progress[c.job.order][c.job.item] or 0)+got
+    c.job.qty=c.job.qty-got
+  elseif not final then c.job.refused=true end
+  return true
+end
+
 function A:WithdrawStep()
   local w=self.withdraw
   if not w then return end
+  if not self:SettleWithdraw(w) then return C_Timer.After(.4,function() A:WithdrawStep() end) end
   if not self:IsGuildBankOpen() then self.withdraw=nil;return self:Message(A:Tr('Entnahme abgebrochen: Gildenbank geschlossen.')) end
   local job=w.queue[w.i]
   if not job then
@@ -729,8 +800,16 @@ function A:WithdrawStep()
       else release[#release+1]=o.id end
     end
     if #release>0 then self:ReleaseOrders(release) end
+    if #release==#w.orders then self:Message(A:Tr('Nichts vollständig entnommen. Bereits entnommene Gegenstände bleiben in deinen Taschen.'));return self:RefreshManagePanel() end
     self:Message(part and A:Tr('Teil entnommen. Am Briefkasten „Teil senden“ – der Rest bleibt offen.') or A:Tr('Entnahme fertig. Jetzt zum Briefkasten gehen.'))
     return self:RefreshManagePanel()
+  end
+  if job.refused then
+    -- Nothing arrived: leave the cursor empty and say why instead of pretending.
+    if ClearCursor then ClearCursor() end
+    w.missing[job.order]=true
+    self:Message(A:Tr('WoW hat die Entnahme von %s nicht ausgeführt. Meist ist das Tageslimit deines Gildenrangs erreicht oder das Entnahmerecht fehlt.'):format(job.name or '?'))
+    w.i=w.i+1;return self:WithdrawStep()
   end
   if job.qty<=0 or not store('manageMine')[job.order] then w.i=w.i+1;return self:WithdrawStep() end
   local tab,slot,count=findBankStack(job.item)
@@ -747,16 +826,14 @@ function A:WithdrawStep()
   local take=math.min(count,job.qty)
   local bag,bslot=emptyBagSlot()
   if not bag then return self:StopWithdrawBagsFull(job) end
+  self.lastStep='withdraw'
+  w.check={job=job,take=take,before=bagCount(job.item),tries=0}
   if take==count then
     AutoStoreGuildBankItem(tab,slot)
   else
     SplitGuildBankItem(tab,slot,take)
     pickupBag(bag,bslot)
   end
-  local progress=store('manageProgress')
-  progress[job.order]=progress[job.order] or {}
-  progress[job.order][job.item]=(progress[job.order][job.item] or 0)+take
-  job.qty=job.qty-take
   C_Timer.After(.8,function() A:WithdrawStep() end)
 end
 
@@ -768,12 +845,7 @@ function A:RejectOrder(o)
   local why=self:OrderBlocked(o.id)
   if why then return self:Message(A:Tr('Bestellung #%d: %s.'):format(o.id,why)) end
   local who=(o.recipient~='' and o.recipient) or o.requester or '?'
-  if StaticPopupDialogs and StaticPopup_Show then
-    StaticPopupDialogs.BANKLORD_REJECT={button1=YES or 'Ja',button2=NO or 'Nein',timeout=0,whileDead=true,hideOnEscape=true,preferredIndex=3,
-      text=A:Tr('Bestellung #%d von %s ablehnen?\n\nDas Mitglied sieht „Abgelehnt“ nach deinem nächsten /reload.'):format(o.id,who):gsub('%%','%%%%'),
-      OnAccept=function() A:ConfirmReject(o) end}
-    StaticPopup_Show('BANKLORD_REJECT')
-  else self:ConfirmReject(o) end
+  self:Confirm(A:Tr('Bestellung #%d von %s ablehnen?\n\nDas Mitglied sieht „Abgelehnt“ nach deinem nächsten /reload.'):format(o.id,who),function() A:ConfirmReject(o) end)
 end
 function A:ConfirmReject(o)
   self:ClaimOrders({o},function(won)
@@ -808,7 +880,11 @@ function A:StopWithdrawBagsFull(job)
 end
 
 -- Mail -------------------------------------------------------------------
-local function mailRecipient(o)
+function mailRecipient(o)
+  if A:GameFlavor()=='forever' then
+    local n=A:PlainName(o.recipient)
+    return n~='' and n or nil
+  end
   local name,realm=tostring(o.recipient or ''):match('^([^-]+)-?(.*)$')
   if not name or name=='' then return nil end
   local own=(GetRealmName and GetRealmName() or ''):gsub('%s','')
@@ -856,13 +932,20 @@ function A:FillMail(o,to,partial)
   if not plan then return self:Message(why) end
   self.mailPartial=partial and sent or nil
   if not store('manageMine')[o.id] or store('manageSent')[o.id] then return end
-  if MailFrameTab2 and MailFrameTab2.Click then MailFrameTab2:Click() end
+  if not self.mailOpen then return self:Message(A:Tr('Bitte zuerst einen Briefkasten öffnen.')) end
+  self.lastStep='mail'
+  -- Only touch Blizzard's tab when it is not already open.
+  if MailFrameTab2 and MailFrameTab2.Click and not (SendMailFrame and SendMailFrame.IsShown and SendMailFrame:IsShown()) then MailFrameTab2:Click() end
+  if ClearCursor then ClearCursor() end
   if ClearSendMail then ClearSendMail() end
   SendMailNameEditBox:SetText(to)
   if SendMailSubjectEditBox then SendMailSubjectEditBox:SetText(('%s #%d'):format((A:CurrentGuild()) or 'Banklord',o.id)) end
   self.mailPrepared=o.id
-  local i=0
+  self.mailSerial=(self.mailSerial or 0)+1
+  local i,serial=0,self.mailSerial
   local function attach()
+    -- Mailbox closed, order taken over or another letter started: stop here.
+    if A.mailSerial~=serial or A.mailPrepared~=o.id then return end
     i=i+1
     local p=plan[i]
     if not p then
@@ -963,7 +1046,10 @@ function A:ActionCaption(action) return action and A:Tr(CAPTIONS[action]) or '' 
 function A:ShowManagePanel(mode,anchor)
   if not self.db or not self:IsBankManager() then return end
   -- Only for bank managers and only when there is something to take out or send.
-  if #self:OpenManageOrders()==0 then return end
+  if #self:OpenManageOrders()==0 then
+    if mode=='list' then self:Message(A:Tr('Keine offenen Bestellungen.')) end
+    return
+  end
   if not panel then buildPanel() end
   self.manageMode=mode
   panel:ClearAllPoints()
@@ -976,11 +1062,21 @@ function A:ShowManagePanel(mode,anchor)
 end
 function A:HideManagePanel(mode) if panel and self.manageMode==mode then panel:Hide() end end
 
+-- Bank and bag events come in bursts: repaint once shortly after the last one.
+function A:QueueManageRefresh()
+  if self.refreshQueued then return end
+  if not (C_Timer and C_Timer.After) then return self:RefreshManagePanel() end
+  self.refreshQueued=true
+  C_Timer.After(.15,function() A.refreshQueued=nil;A:RefreshManagePanel() end)
+end
+
 function A:RefreshManagePanel()
   if self.UpdateMinimapBadge then self:UpdateMinimapBadge() end
   if self.RefreshOrdersTab then self:RefreshOrdersTab() end
   if not panel or not panel:IsShown() then return end
   local mode,orders=self.manageMode,self:OpenManageOrders()
+  -- Everything handled: nothing left to show at the bank or mailbox.
+  if #orders==0 and mode~='list' then return panel:Hide() end
   local stock=mode=='bank' and bankStock() or nil
   panel.title:SetText(mode=='bank' and A:Tr('Banklord – offene Bestellungen entnehmen')
     or mode=='mail' and A:Tr('Banklord – Bestellungen versenden') or A:Tr('Banklord – offene Bestellungen'))
@@ -1015,15 +1111,17 @@ function A:OnBankStateChanged()
   if self.bankOpen then
     if C_Timer then C_Timer.After(1,function() A:ShowManagePanel('bank',A:GetVisibleGuildBankFrame() and GuildBankFrame) end) end
   else
-    self.withdraw=nil
+    -- The last piece may still be on its way into the bags: count it, then stop.
+    local w=self.withdraw;self.withdraw=nil
+    if w and w.check and C_Timer then C_Timer.After(1,function() A:SettleWithdraw(w,true) end) end
     self:HideManagePanel('bank')
   end
 end
 
 local events=CreateFrame('Frame')
 A._manageEvents=events
-for _,e in ipairs({'PLAYER_ENTERING_WORLD','PLAYER_GUILD_UPDATE','MAIL_SHOW','MAIL_CLOSED','MAIL_SEND_SUCCESS','MAIL_FAILED','BAG_UPDATE_DELAYED'}) do pcall(events.RegisterEvent,events,e) end
-events:SetScript('OnEvent',function(_,event)
+for _,e in ipairs({'PLAYER_ENTERING_WORLD','PLAYER_GUILD_UPDATE','MAIL_SHOW','MAIL_CLOSED','MAIL_SEND_SUCCESS','MAIL_FAILED','BAG_UPDATE_DELAYED','PLAYER_REGEN_DISABLED','PLAYER_REGEN_ENABLED','ADDON_ACTION_FORBIDDEN','ADDON_ACTION_BLOCKED'}) do pcall(events.RegisterEvent,events,e) end
+events:SetScript('OnEvent',function(_,event,...)
   if not A.db then return end
   if event=='PLAYER_ENTERING_WORLD' or event=='PLAYER_GUILD_UPDATE' then A:RememberCharacter();A:StartJoinRequests();A:OfferPickup()
     if C_Timer then C_Timer.After(20,function() A:AnnounceVersion() end) end
@@ -1056,7 +1154,11 @@ events:SetScript('OnEvent',function(_,event)
   elseif event=='MAIL_FAILED' then
     if A.mailSending then store('manageSent')[A.mailSending]=nil end
     A.mailSending,A.mailPartial=nil,nil;A.mailAll=false
-  elseif event=='BAG_UPDATE_DELAYED' then A:RefreshManagePanel() end
+  elseif event=='BAG_UPDATE_DELAYED' then
+    if A.mailOpen or A.bankOpen then A:QueueManageRefresh() end
+  elseif event=='PLAYER_REGEN_DISABLED' then A:CombatChanged(true)
+  elseif event=='PLAYER_REGEN_ENABLED' then A:CombatChanged(false)
+  elseif event=='ADDON_ACTION_FORBIDDEN' or event=='ADDON_ACTION_BLOCKED' then A:RecordBlocked(event,...) end
 end)
 
 function A:InitManage()
@@ -1082,6 +1184,14 @@ end
 function A:RosterMember(name)
   local short,realm=tostring(name):match('^([^-]+)-?(.*)$')
   if not short or not GetNumGuildMembers or not GetGuildRosterInfo then return nil end
+  if A:GameFlavor()=='forever' then
+    local want=norm(A:PlainName(name))
+    for i=1,(GetNumGuildMembers() or 0) do
+      local full=GetGuildRosterInfo(i)
+      if full and norm(A:PlainName(full))==want then return A:PlainName(full)..'-'..A:RealmName(),full end
+    end
+    return nil
+  end
   for i=1,(GetNumGuildMembers() or 0) do
     local full=GetGuildRosterInfo(i)
     if full then
@@ -1137,15 +1247,39 @@ end
 
 -- One click instead of typing /reload: WoW hands addon data to the Companion
 -- only when the interface reloads. Never during combat, never twice at once.
+-- The button is a secure macro button: reloading is reserved for Blizzard's own
+-- code on some clients and with a controller, "/reload" from such a button is allowed.
+local reloadBox
+local function inCombat() return InCombatLockdown and InCombatLockdown() and true or false end
 function A:OfferReload(text)
-  if type(ReloadUI)~='function' or not (StaticPopupDialogs and StaticPopup_Show) then return false end
-  if InCombatLockdown and InCombatLockdown() then return false end
-  if StaticPopup_Visible and StaticPopup_Visible('BANKLORD_SYNC') then return false end
-  StaticPopupDialogs.BANKLORD_SYNC={button1=A:Tr('Jetzt übertragen'),button2=A:Tr('Später'),timeout=0,whileDead=true,hideOnEscape=true,preferredIndex=3,
-    text=(text..'\n\n'..A:Tr('Das Spiel lädt dafür kurz die Oberfläche neu (wie /reload).')):gsub('%%','%%%%'),
-    OnAccept=function() ReloadUI() end}
-  StaticPopup_Show('BANKLORD_SYNC')
+  if inCombat() then self.reloadPending=text;return false end
+  if reloadBox and reloadBox:IsShown() then return false end
+  self.lastStep='reload'
+  if not reloadBox then
+    reloadBox=buildDialog('BanklordReload')
+    reloadBox:SetSize(400,170)
+    local go=CreateFrame('Button','BanklordReloadButton',reloadBox,'SecureActionButtonTemplate,UIPanelButtonTemplate')
+    go:SetSize(150,24);go:SetPoint('BOTTOMLEFT',24,18)
+    go:RegisterForClicks('AnyUp','AnyDown')
+    go:SetAttribute('type','macro');go:SetAttribute('macrotext','/reload')
+    reloadBox.yes=go
+    reloadBox.no:SetScript('OnClick',function() if not inCombat() then reloadBox:Hide() end end)
+  end
+  self.reloadPending=nil
+  reloadBox.offer=text
+  reloadBox.text:SetText(text..'\n\n'..A:Tr('Das Spiel lädt dafür kurz die Oberfläche neu (wie /reload).'))
+  reloadBox.yes:SetText(A:Tr('Jetzt übertragen'));reloadBox.no:SetText(A:Tr('Später'))
+  reloadBox:Show()
   return true
+end
+-- A fight starts: get out of the way (not possible later) and ask again afterwards.
+function A:CombatChanged(started)
+  if started then
+    if reloadBox and reloadBox:IsShown() then self.reloadPending=reloadBox.offer;reloadBox:Hide() end
+  elseif self.reloadPending then
+    local text=self.reloadPending;self.reloadPending=nil
+    C_Timer.After(2,function() A:OfferReload(text) end)
+  end
 end
 
 function A:StartJoinRequests()

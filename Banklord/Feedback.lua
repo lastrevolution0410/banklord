@@ -22,7 +22,8 @@ local function trim(s) return (tostring(s or ''):gsub('^%s+',''):gsub('%s+$','')
 local function clean(s,max,multiline)
   s=trim(s):gsub('|','/')
   s=multiline and s:gsub('[%z\1-\9\11-\31]','') or s:gsub('[%z\1-\31]','')
-  if #s>max then s=s:sub(1,max) end
+  -- Never end in the middle of an umlaut (the website would refuse the text).
+  if #s>max then s=s:sub(1,max):gsub('[\192-\255][\128-\191]*$','') end
   return s
 end
 local function randomTag()
@@ -44,6 +45,10 @@ function A:QueueFeedback(kind,f)
   elseif kind~='bug' and kind~='idea' then return nil,'?' end
   if #row.title<4 then return nil,A:Tr('Bitte einen kurzen Titel angeben (mindestens 4 Zeichen).') end
   if #row.text<10 then return nil,A:Tr('Bitte etwas genauer beschreiben (mindestens 10 Zeichen).') end
+  if kind=='bug' and self.TechnicalNote then
+    local note=self:TechnicalNote()
+    if note~='' then row.text=clean(row.text,2000-#note,true)..clean(note,1000,true):gsub('^',' ') end
+  end
   row.key=('fb-%d-%s'):format(time(),randomTag())
   row.addon=tostring(A.version or '')
   if GetBuildInfo then local v,b=GetBuildInfo();row.build=tostring(v or '')..(b and ' ('..tostring(b)..')' or '') end

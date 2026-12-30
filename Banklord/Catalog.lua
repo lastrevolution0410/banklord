@@ -153,7 +153,11 @@ function A:InitTooltip()
   self.tooltipHooked=true
   if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,function(tt,data)
-      if tt==GameTooltip or tt==ItemRefTooltip then A:AddTooltipStock(tt,data and data.id) end
+      if tt~=GameTooltip and tt~=ItemRefTooltip then return end
+      local id=data and data.id
+      -- Newer clients hide some values from addons during fights.
+      if type(issecretvalue)=='function' and issecretvalue(id) then return end
+      A:AddTooltipStock(tt,id)
     end)
     return
   end

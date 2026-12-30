@@ -11,7 +11,7 @@ local TICK_SECONDS=15
 A.peerParts={}
 local function now() return (time and time()) or 0 end
 local function safeName(s)
-  return type(s)=='string' and #s>0 and #s<=120 and not s:find('[|%c%s]')
+  return type(s)=='string' and #s>0 and #s<=120 and not s:find('[|%c]') and not s:find('^%s') and not s:find('%s$') and not s:find('%s%s')
 end
 local function peerNameEquals(a,b)
   return type(a)=='string' and type(b)=='string' and a:lower()==b:lower()

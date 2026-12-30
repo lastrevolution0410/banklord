@@ -31,7 +31,7 @@ local meta;meta={__index=function(self,key)
  return function() end
 end}
 local allFrames={}
-function CreateFrame(_,name,parent) local t=setmetatable({shown=true},meta);allFrames[#allFrames+1]=t;if name then frames[name]=t;_G[name]=t end;return t end
+function CreateFrame(_,name,parent,template) local t=setmetatable({shown=true,template=template},meta);allFrames[#allFrames+1]=t;if name then frames[name]=t;_G[name]=t end;return t end
 UIParent=setmetatable({width=1400,height=1000},meta)
 Minimap=setmetatable({},meta)
 DEFAULT_CHAT_FRAME=setmetatable({},meta)
@@ -164,7 +164,7 @@ do
   GetGuildBankItemInfo=function(t,s) local i=bank[t][s];return nil,i and i[2],false end
   GetCurrentGuildBankTab=function() return 1 end
   SplitGuildBankItem=function(t,s,n) calls[#calls+1]='bsplit'..n;bank[t][s][2]=bank[t][s][2]-n;bags[0][1]={2589,n} end
-  AutoStoreGuildBankItem=function() calls[#calls+1]='bstore' end
+  AutoStoreGuildBankItem=function(t,s) calls[#calls+1]='bstore';if not REFUSE then bags[0][2]=bank[t][s];bank[t][s]=nil end end
   A.IsGuildBankOpen=function() return true end
   Banklord_ServerState.manage={{id=7,status='submitted',createdAt=time(),requester='Aria',recipient='Borin-Everlook',
     lines={{itemId=2589,name='Leinenstoff',qty=5}},urgent=true}}
@@ -200,6 +200,18 @@ do
   assert(A._shortfall({lines={{itemId=2589,qty=15}}},st,true)==nil and A._shortfall({lines={{itemId=2589,qty=10}}},st,true),'withdraw all consumes stock across orders')
   local fired=false;local oldRN=RaidNotice_AddMessage;RaidNotice_AddMessage=function() fired=true end;RaidWarningFrame={}
   A:Alert('x');assert(not fired,'no big screen text');RaidNotice_AddMessage=oldRN;RaidWarningFrame=nil
+  -- WoW refuses silently (daily limit): nothing counted, order stays open, clear message.
+  do
+    local id=21;local o={id=id,lines={{itemId=2589,name='Leinenstoff',qty=20}}}
+    A.db.manageMine[id]={ts=time(),est=true};REFUSE=true;local from=#said
+    A:StartWithdraw({o});REFUSE=nil
+    local told=false;for i=from+1,#said do if said[i]:find('Tageslimit',1,true) then told=true end end
+    assert(told and not A.db.manageTaken[id] and not A.db.manageProgress[id] and A.withdraw==nil,'refused withdrawal is not counted')
+    A.db.manageMine[id]={ts=time(),est=true}
+    A:StartWithdraw({o})
+    assert(A.db.manageTaken[id] and A.db.manageProgress[id][2589]==20,'whole stack counted once it is in the bags')
+    bank[1][3]={2589,20};bags[0]={};A.db.manageTaken[id]=nil;A.db.manageProgress[id]=nil;A.db.manageMine[id]=nil;calls={}
+  end
   A:ManageAll()
   assert(calls[1]=='bsplit5' and calls[2]=='pick01','splits 5 from the bank stack into an empty bag slot: '..table.concat(calls,','))
   assert(A.db.manageTaken[7],'order marked as taken')
@@ -239,9 +251,10 @@ do
   local sentMsgs={};local oldSend=C_ChatInfo;C_ChatInfo={SendAddonMessage=function(_,m) sentMsgs[#sentMsgs+1]=m end};local oldIG=IsInGuild;IsInGuild=function() return true end
   local oldAfter2=C_Timer.After;C_Timer.After=function(_,f) f() end
   A.db.manageMine[9]={ts=time(),est=true}
-  StaticPopupDialogs=nil
+  local asked;local oldConfirm=A.Confirm;A.Confirm=function(_,text,fn) asked=text;fn() end
   A:RejectOrder(Banklord_ServerState.manage[1])
   local queued=false;for _,r in ipairs(A.db.manageOutbox) do if r.order==9 and r.action=='reject' then queued=true end end
+  A.Confirm=oldConfirm;assert(asked and asked:find('#9',1,true),'rejecting asks first')
   assert(queued,'reject queued for the website')
   local rsent=false;for _,m in ipairs(sentMsgs) do if m=='R|9' then rsent=true end end
   assert(rsent,'other managers are told: '..table.concat(sentMsgs,' '))
@@ -340,14 +353,40 @@ do
 end
 -- One click instead of /reload: popup with "Transfer now", never in combat.
 do
-  local shown,reloaded=nil,false
-  StaticPopupDialogs={};StaticPopup_Show=function(n) shown=n end;StaticPopup_Visible=function() return false end
-  ReloadUI=function() reloaded=true end;InCombatLockdown=function() return true end
-  assert(A:OfferReload('x')==false and shown==nil,'no popup in combat')
-  InCombatLockdown=function() return false end
-  assert(A:OfferReload('50% fertig')==true and shown=='BANKLORD_SYNC','popup shown')
-  StaticPopupDialogs.BANKLORD_SYNC.OnAccept();assert(reloaded,'accept reloads the interface')
-  StaticPopupDialogs=nil;StaticPopup_Show=nil;ReloadUI=nil;InCombatLockdown=nil;StaticPopup_Visible=nil
+  local oldAfter=C_Timer.After;C_Timer.After=function(_,f) f() end
+  if BanklordReload then BanklordReload:Hide() end;A.reloadPending=nil
+  local fight=true;InCombatLockdown=function() return fight end
+  assert(A:OfferReload('x')==false and not (BanklordReload and BanklordReload:IsShown()),'no dialog in combat')
+  fight=false;A._manageEvents.scripts.OnEvent(nil,'PLAYER_REGEN_ENABLED')
+  assert(BanklordReload and BanklordReload:IsShown(),'dialog follows after the fight')
+  assert(BanklordReloadButton.template:find('SecureActionButtonTemplate',1,true),'reload runs through a secure button')
+  assert(A:OfferReload('y')==false,'never two dialogs')
+  A._manageEvents.scripts.OnEvent(nil,'PLAYER_REGEN_DISABLED')
+  assert(not BanklordReload:IsShown() and A.reloadPending=='x','fight hides the dialog and remembers it')
+  A.reloadPending=nil;C_Timer.After=oldAfter;InCombatLockdown=nil
+  -- Refused calls are recorded and attached to bug reports.
+  A._manageEvents.scripts.OnEvent(nil,'ADDON_ACTION_FORBIDDEN','Other','X()')
+  assert(not A.db.blockedCalls,'other addons ignored')
+  A._manageEvents.scripts.OnEvent(nil,'ADDON_ACTION_FORBIDDEN','Banklord','Reload()')
+  assert(A.db.blockedCalls[1].call=='Reload()' and A:TechnicalNote():find('Reload()',1,true),'blocked call recorded')
+  local box=A.db.feedbackOutbox;A.db.feedbackOutbox={}
+  assert(A:QueueFeedback('bug',{title='Test Fehler',text='Etwas ist gesperrt worden.'}))
+  assert(A.db.feedbackOutbox[1].text:find('Reload()',1,true),'bug report carries the blocked call')
+  A.db.feedbackOutbox=box;A.db.blockedCalls=nil
+end
+-- WoW Forever: first + last name, no realm.
+do
+  local oB,oR,oN,oG,oM,oGI,oIG=GetBuildInfo,GetRealmName,GetNumGuildMembers,GetGuildRosterInfo,GetUnitName,GetGuildInfo,IsInGuild
+  GetBuildInfo=function() return '1.60.1','1','','16001' end;GetRealmName=function() return '' end
+  GetUnitName=function() return 'Aria Morgentau' end;GetNumGuildMembers=function() return 2 end
+  GetGuildRosterInfo=function(i) return ({'Aria-Abendrot','Aria-Morgentau'})[i] end
+  GetGuildInfo=function() return 'Testgilde' end;IsInGuild=function() return true end
+  assert(A:PlainName('Aria-Morgentau')=='Aria Morgentau' and A:PlainName('Aria Morgentau-Forever')=='Aria Morgentau','both spellings match')
+  assert(A:RosterMember('Aria Morgentau')=='Aria Morgentau-Forever','same first name, right person')
+  assert(A:RosterMember('Aria Fremd')==nil,'unknown last name is no member')
+  local chars=A.db.characters;A.db.characters={};A:RememberCharacter()
+  assert(A.db.characters['Aria Morgentau-Forever'],'character remembered without a realm');A.db.characters=chars
+  GetBuildInfo,GetRealmName,GetNumGuildMembers,GetGuildRosterInfo,GetUnitName,GetGuildInfo,IsInGuild=oB,oR,oN,oG,oM,oGI,oIG
 end
 print('PASS: joining by in-game confirmation (request, roster check, answer)')
 
@@ -431,7 +470,7 @@ do
   local oldAfter=C_Timer.After;C_Timer.After=function(_,f) f() end
   local said,oldAdd={},DEFAULT_CHAT_FRAME.AddMessage;DEFAULT_CHAT_FRAME.AddMessage=function(_,m) said[#said+1]=m end
   local function lastChat() return said[#said] or '' end
-  StaticPopupDialogs=nil
+  A.Confirm=function(_,_,fn) fn() end
   for _,k in ipairs({'manageOutbox','manageDone','manageMine','manageLocks','manageSent','manageTaken','manageProgress','manageRejected','manageDelivered','manageApproved','manageCancelled','orderShipped','orderCancelPending'}) do A.db[k]={} end
   -- Approval: officers see "approve", bank managers wait.
   Banklord_ServerState={generatedAt=time()-60,manage={
