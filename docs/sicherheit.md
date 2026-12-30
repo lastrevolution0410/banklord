@@ -13,6 +13,7 @@
 | Daten | Wo gespeichert | Wer sieht sie |
 |---|---|---|
 | Gildenbank-Bestand (Scans) | Website der Gilde | Alle Mitglieder der Gilde |
+| Geteilter Bankbestand im Spiel (nur nach Zustimmung eines Bankverwalters) | Addon-Speicher auf den PCs der Gilde | Alle in der Gilde mit Banklord, auch Fächer, die ihr Rang nicht öffnen darf |
 | Bestellungen, Empfänger-Charakter | Website der Gilde | Das Mitglied selbst, Bankverwalter, Offiziere, Admins |
 | E-Mail, Anzeigename, Passwort-Hash | Website der Gilde | Admins (E-Mail), niemand (Passwort) |
 | Charakternamen und Realm | Website der Gilde | Mitglieder der Gilde |

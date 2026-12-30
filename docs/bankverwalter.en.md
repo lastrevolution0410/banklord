@@ -11,6 +11,8 @@ This guide applies to everyone with the role **bank manager**, **officer** or **
 1. [Noticing new orders](#noticing-new-orders)
 2. [At the guild bank: withdraw](#at-the-guild-bank-withdraw)
 3. [At the mailbox: send](#at-the-mailbox-send)
+4. [Sharing the stock in game](#sharing-the-stock-in-game)
+4. [Tidying a bank tab](#tidying-a-bank-tab)
 4. [Several bank managers](#several-bank-managers)
 5. [Confirming new members](#confirming-new-members)
 6. [On the website](#on-the-website)
@@ -115,6 +117,17 @@ Only mails Banklord prepared itself count as issued. If you change the subject, 
 **If a member cancels** their order in game, it is locked for you right away.
 
 **Reject:** In the Banklord window under **Orders**, “Reject” next to each order (with confirmation), or `/banklord ablehnen <no>`. Other managers see the order as rejected right away; the website and the member learn about it after your next `/reload`.
+
+---
+
+## Sharing the stock in game
+
+After the first complete scan Banklord asks: **“Share the bank stock with your guild?”** If you click **“Yes”**, everyone in the guild with Banklord sees the stock in game, even without website and Companion.
+
+- The stock travels from addon to addon. Depending on its size this takes about a minute, and it pauses in combat and in instances.
+- **Important:** everyone then also sees tabs their rank cannot open. If you do not want that, click “No”.
+- You can change this under **“Settings”** in the Banklord window. Stock that was already shared stays with the others.
+- It is only shared if you can read **all** tabs.
 
 ---
 

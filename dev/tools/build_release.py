@@ -51,6 +51,10 @@ addon_entries = [(f'Banklord/{p.name}', p.read_bytes()) for p in sorted(addon_di
 addon_zip = DIST / '04_ADDON_MANUELL' / f'Banklord-Addon-{V}.zip'
 zip_files(addon_zip, addon_entries)
 shutil.copytree(addon_dir, DIST / '04_ADDON_MANUELL' / 'Banklord', ignore=shutil.ignore_patterns('.*'))
+# 3b) CurseForge package: the addon alone, with licence, no program
+addon_version = re.search(r'^## Version: (\S+)', (addon_dir / 'Banklord.toc').read_text(encoding='utf-8'), re.M).group(1)
+zip_files(DIST / '07_CURSEFORGE' / f'Banklord-{addon_version}.zip', addon_entries + [
+    ('Banklord/LICENSE.txt', (ROOT / 'LICENSE').read_bytes()), ('Banklord/LICENSE-ADDITIONAL-PERMISSIONS.txt', (ROOT / 'LICENSE-ADDITIONAL-PERMISSIONS.md').read_bytes())])
 assets = ROOT / 'app' / 'assets'; assets.mkdir(exist_ok=True)
 shutil.copy(addon_zip, assets / 'addon.zip')
 # 4) companion + installer

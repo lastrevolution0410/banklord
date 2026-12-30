@@ -56,8 +56,7 @@ function A:ReadBankLog()
   end
   if type(GetGuildBankMoney) == "function" then log.money = GetGuildBankMoney() end
   -- Prices for everything in the latest scan.
-  local scans = self.db.fullScans
-  local latest = type(scans) == "table" and scans[#scans]
+  local latest = self:CurrentStock()
   local seen = {}
   if latest and type(latest.items) == "table" then
     for _, item in ipairs(latest.items) do

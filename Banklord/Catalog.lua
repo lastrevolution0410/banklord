@@ -2,11 +2,9 @@
 -- NO server submission is implied; an in-game order is NOT confirmed until the server ACKs it.
 local A=Banklord
 
-local function latest(self)
-  local list=self.db and self.db.fullScans or {}
-  return list[#list]
-end
+local function latest(self) return self.db and self:CurrentStock() or nil end
 local function cleanName(link)
+  if type(link)=='table' then link=A:StockItemLink(link) end
   return (type(link)=='string' and link:match('|h%[([^%]]+)%]|h')) or A:Tr('Unbekannter Gegenstand')
 end
 function A:SearchLocalItems(query)
@@ -14,13 +12,13 @@ function A:SearchLocalItems(query)
   if not scan then self:Message(A:Tr('Noch keine Inventur. /banklord scan bei der Gildenbank ausführen.'));return {} end
   local found={};query=tostring(query or ''):lower()
   for _,item in ipairs(scan.items or {}) do
-    local name=cleanName(item.itemLink)
+    local name=cleanName(item)
     if name:lower():find(query,1,true) or tostring(item.itemID)==query or query=='' then
       found[#found+1]={id=item.itemID,name=name,count=item.count,key=item.itemKey,itemLink=item.itemLink}
     end
   end
   table.sort(found,function(a,b) return a.name < b.name end)
-  self:Message(A:Tr('Lokaler Bestand: %d Treffer, Snapshot vom %s (NICHT live/serverbestätigt).'):format(#found,(date and date(A:Tr('%d.%m.%Y %H:%M'),scan.capturedAt) or tostring(scan.capturedAt))))
+  self:Message(A:Tr('Gildenbank: %d Treffer, Stand %s'):format(#found,(date and date(A:Tr('%d.%m.%Y %H:%M'),scan.capturedAt) or tostring(scan.capturedAt))))
   for n=1,math.min(15,#found) do
     local item=found[n];self:Message(A:Tr('%s · %s · zuletzt %s Stück'):format(tostring(item.id),item.name,tostring(item.count)))
   end
@@ -38,6 +36,7 @@ end
 local viewCache={}
 function A:ViewOnlyCounts(scan)
   scan=scan or latest(self)
+  if scan and scan.viewOnly then return scan.viewOnly end
   local rules=self:GuildRules()
   local tabs={}
   for _,t in ipairs(type(rules)=='table' and type(rules.viewOnlyTabs)=='table' and rules.viewOnlyTabs or {}) do tabs[t]=true end
@@ -77,8 +76,8 @@ function A:AddCartDraftByKey(key,quantity)
     if current.quantity+quantity>free then return self:Message(A:Tr('Nur %d Stück bestellbar – der Rest liegt in einem Nur-ansehen-Tab.'):format(free)) end
   end
   if current.quantity+quantity>1000000 then return self:Message(A:Tr('Entwurfsmenge zu hoch.')) end
-  self.db.localCartDraft[key]={quantity=current.quantity+quantity,id=match.itemID,key=key,name=cleanName(match.itemLink)}
-  self:Message(A:Tr('%d x %s lokal vorgemerkt. NICHT bestellt!'):format(quantity,cleanName(match.itemLink)))
+  self.db.localCartDraft[key]={quantity=current.quantity+quantity,id=match.itemID,key=key,name=cleanName(match)}
+  self:Message(A:Tr('In den Warenkorb gelegt: %d x %s. Zum Abschicken den Warenkorb öffnen.'):format(quantity,cleanName(match)))
 end
 function A:AddCartDraft(id,quantity)
   if type(id)~='number' or id<1 or type(quantity)~='number' or quantity<1 or quantity>1000000 or quantity%1~=0 then
@@ -102,7 +101,7 @@ function A:CartDraftStatus()
   local cart=self.db and self.db.localCartDraft or {};local count=0
   for _,row in pairs(cart) do count=count+1;self:Message(A:Tr('%s · %s Stück (lokaler Entwurf)'):format(tostring(row.name),tostring(row.quantity))) end
   if count==0 then self:Message(A:Tr('Lokaler Warenkorb ist leer.')) end
-  self:Message(A:Tr('ACHTUNG: Kein Serverauftrag! Verbindliche Bestellung über die Website.'))
+  self:Message(A:Tr('Noch nicht bestellt. Mit /banklord bestellen schickst du den Warenkorb ab.'))
 end
 function A:ClearCartDraft()
   if not self.db then return end

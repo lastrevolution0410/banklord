@@ -3,6 +3,8 @@
 -- and writes the server answer to ServerState.lua (read at the next login).
 -- Nothing here is authoritative: only the server creates or changes orders.
 local A=Banklord
+-- Retail keeps these in C_Item; never define Blizzard globals ourselves.
+local function GetItemInfo(...) local f=_G.GetItemInfo or (C_Item and C_Item.GetItemInfo);if f then return f(...) end end
 local MAX_OUTBOX=10
 
 A.ORDER_STATUS={
@@ -42,6 +44,8 @@ function A:SubmitCartOrder()
   if not self.db then return end
   local code,err=self:BuildCartTransferCode()
   if not code then return self:Message(err or A:Tr('Bestellung nicht möglich.')) end
+  -- Nobody would ever pick the order up here: hand the cart to a bank manager instead.
+  if self:CurrentGuild() and not self:HasCompanion() then return self:HandOverCart() end
   self.db.orderOutbox=self.db.orderOutbox or {}
   if #self.db.orderOutbox>=MAX_OUTBOX then
     return self:Message(A:Tr('Zu viele Bestellungen warten auf Übertragung. Bitte /reload ausführen und den Companion laufen lassen.'))

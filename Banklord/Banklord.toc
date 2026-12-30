@@ -1,11 +1,16 @@
 ## Interface: 11508, 11509, 16001, 20505, 20506, 50504, 110207, 120005, 120105, 120107
-## Title: Banklord - Guild bank & orders 0.19.0
-## Title-deDE: Banklord - Gildenbank & Bestellungen 0.19.0
-## Notes: Guild bank catalog, cart and orders (all WoW versions)
-## Notes-deDE: Gildenbank-Katalog, Warenkorb und Bestellungen (alle WoW-Versionen)
+## Title: Banklord - Guild bank & orders
+## Title-deDE: Banklord - Gildenbank & Bestellungen
+## Notes: Browse the guild bank, order items, farm for others and share the stock with your guild.
+## Notes-deDE: Gildenbank durchsuchen, bestellen, füreinander farmen und den Bestand mit der Gilde teilen.
 ## Author: Björn Thiel Ebert
+## Category: Guild
+## Category-deDE: Gilde
+## IconTexture: Interface\AddOns\Banklord\GoldBars
+## AddonCompartmentFunc: Banklord_OnAddonCompartmentClick
+## X-Website: https://github.com/lastrevolution0410/banklord
 ## X-License: CC-BY-NC-ND-4.0 (self-hosting allowed, see LICENSE-ADDITIONAL-PERMISSIONS.md)
-## Version: 0.19.0
+## Version: 0.20.0
 ## SavedVariables: BanklordDB
 Core.lua
 Locale.lua

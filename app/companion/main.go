@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const companionVersion = "0.16.0"
+const companionVersion = "0.16.1"
 
 type controller struct {
 	mu           sync.Mutex
@@ -107,7 +107,7 @@ func (c *controller) run(ctx context.Context) {
 				continue
 			}
 			states := []ingameState{}
-			allOK := true
+			allOK, statesOK := true, true
 			for _, cn := range g.conns {
 				result, err := uploadWithResult(ctx, cn.p, cn.token, data)
 				if accessDenied(err) {
@@ -117,6 +117,14 @@ func (c *controller) run(ctx context.Context) {
 				if err != nil {
 					allOK = false
 					c.message(fmt.Sprintf("Gilde %d: Upload nicht bestätigt: %s", cn.p.GuildID, briefError(err)))
+					// Still show this guild's current orders; if that fails too, leave
+					// the last known state in game instead of dropping its orders.
+					if st, e := fetchState(ctx, cn.p, cn.token); e == nil {
+						st.Server, st.GuildID = cn.p.Server, cn.p.GuildID
+						states = append(states, st)
+					} else {
+						statesOK = false
+					}
 					continue
 				}
 				if result.State != nil {
@@ -127,6 +135,10 @@ func (c *controller) run(ctx context.Context) {
 				c.report(result)
 			}
 			c.mu.Lock()
+			if !allOK {
+				// Do not send the same file again every few seconds.
+				c.next = time.Now().Add(time.Minute)
+			}
 			// Prevent stale result from overwriting a newly saved profile.
 			if allOK && c.profile.Server == p.Server && c.profile.GuildID == p.GuildID && c.profile.Source == p.Source && c.token == tok && len(c.profile.Extra) == len(p.Extra) {
 				if c.lastHashes == nil {
@@ -136,7 +148,7 @@ func (c *controller) run(ctx context.Context) {
 				c.lastUploaded = time.Now().Format("02.01.2006 15:04:05")
 			}
 			c.mu.Unlock()
-			if len(states) > 0 {
+			if len(states) > 0 && statesOK {
 				merged := mergeStates(states)
 				c.mu.Lock()
 				c.lastOutbox, c.lastManage = merged.Outbox, merged.ManageResults
@@ -448,17 +460,22 @@ func (c *controller) refreshState(ctx context.Context, groups []sourceGroup) {
 	c.mu.Unlock()
 	for _, g := range groups {
 		states := []ingameState{}
+		complete := true
 		for _, cn := range g.conns {
 			st, err := fetchState(ctx, cn.p, cn.token)
 			if accessDenied(err) {
 				c.block(cn.p.Server, cn.p.GuildID)
+			} else if err != nil {
+				complete = false
 			}
 			if err == nil {
 				st.Server, st.GuildID = cn.p.Server, cn.p.GuildID
 				states = append(states, st)
 			}
 		}
-		if len(states) == 0 {
+		// One guild did not answer: keep the last known state in game instead of
+		// making that guild's orders disappear.
+		if len(states) == 0 || !complete {
 			continue
 		}
 		st := mergeStates(states)

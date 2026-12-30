@@ -2,6 +2,10 @@
 -- Captured client strings are display hints, NEVER authorization or authoritative stock.
 -- No HTTP, asset extraction, privileged game actions or external addons.
 local A = Banklord
+-- Retail keeps these in C_Item; never define Blizzard globals ourselves.
+local function GetItemInfo(...) local f=_G.GetItemInfo or (C_Item and C_Item.GetItemInfo);if f then return f(...) end end
+local function GetItemIcon(...) local f=_G.GetItemIcon or (C_Item and C_Item.GetItemIconByID);if f then return f(...) end end
+local function GetItemStats(...) local f=_G.GetItemStats or (C_Item and C_Item.GetItemStats);if f then return f(...) end end
 local MAX_ROWS = 40
 local MAX_TEXT = 240
 local MAX_PER_SCAN = 250

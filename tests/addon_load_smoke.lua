@@ -331,7 +331,13 @@ do
     A:ReceiveJoinMessage('BLJOIN1','V|99.0.1','GUILD','Borin')
     assert(#msgs==1 and msgs[1]:find('99.0.0',1,true),'newer version hinted once')
     local n=#sent;A.versionSentAt=nil
+    local realAfter,wait=C_Timer.After,{};C_Timer.After=function(_,fn) wait[#wait+1]=fn end
     A:ReceiveJoinMessage('BLJOIN1','V|0.0.1','GUILD','Borin')
+    A:ReceiveJoinMessage('BLJOIN1','V|'..A.version,'GUILD','Kaelis')
+    for _,fn in ipairs(wait) do fn() end
+    assert(#sent==n,'quiet when somebody else already answered')
+    wait={};A:ReceiveJoinMessage('BLJOIN1','V|0.0.1','GUILD','Borin')
+    for _,fn in ipairs(wait) do fn() end;C_Timer.After=realAfter
     assert(#sent==n+1 and sent[#sent][2]=='V|'..A.version and sent[#sent][3]=='GUILD','older guild mate gets our version')
     A:ReceiveJoinMessage('BLJOIN1','V|0.0.1','GUILD','Borin')
     assert(#sent==n+1,'version answer is rate limited')
@@ -475,6 +481,133 @@ do
   C_Timer.After,A.IsGuildBankOpen,A.IsBankManager,A.Confirm,A.Message=oAfter,oOpen,oMgr,oConfirm,oMsg
 end
 print('PASS: tidying a bank tab (merge, sort, nothing lost, safe stop)')
+
+-- Transport and stock sharing with a simulated clock.
+do
+  local oldCI,oldAfter,oldTime,oldGetTime,oldMsg,oldGuild,oldGI=C_ChatInfo,C_Timer.After,time,GetTime,A.Message,IsInGuild,GetGuildInfo
+  local oldPN,oldDb,oldState,oldRoster,oldN,oldConfirm=UnitName,A.db,Banklord_ServerState,GetGuildRosterInfo,GetNumGuildMembers,A.Confirm
+  local clock,timers,wire,answer=1800000000,{},{},nil
+  time=function() return math.floor(clock) end;GetTime=function() return clock end
+  C_Timer.After=function(s,fn) timers[#timers+1]={at=clock+s,fn=fn} end
+  C_ChatInfo={RegisterAddonMessagePrefix=function() return true end,SendAddonMessage=function(p,m,ch,t)
+    local r=answer and answer(p,m) or 0
+    if r==0 then wire[#wire+1]={p=p,m=m,ch=ch,t=t,at=clock} end
+    return r end}
+  local function advance(seconds)
+    local stop=clock+seconds
+    while true do
+      local best;for i,t in ipairs(timers) do if t.at<=stop and (not best or t.at<timers[best].at) then best=i end end
+      if not best then break end
+      local t=table.remove(timers,best);clock=math.max(clock,t.at);t.fn()
+    end
+    clock=stop
+  end
+  IsInGuild=function() return true end;GetGuildInfo=function() return 'Hausmeister','Rang',1,nil end
+  local said={};A.Message=function(_,t) said[#said+1]=t end
+  -- 30 messages at once: all arrive, in order, never faster than WoW allows.
+  local okCount=0
+  for i=1,30 do A:CommGuild('BLTEST1','n'..i,function(ok) if ok then okCount=okCount+1 end end) end
+  assert(#wire==10,'burst limited to 10: '..#wire)
+  advance(25);assert(#wire==30 and okCount==30,'queue drained: '..#wire)
+  for i=1,30 do assert(wire[i].m=='n'..i,'order kept') end
+  -- WoW throttles or locks: repeated later instead of lost.
+  wire={};local refuse=3;answer=function() if refuse>0 then refuse=refuse-1;return refuse==0 and 11 or 3 end return 0 end
+  local got;A:CommGuild('BLTEST2','x',function(ok) got=ok end)
+  assert(got==nil and #wire==0,'throttled message waits');advance(30);assert(got==true and #wire==1,'throttled message sent later')
+  answer=function() return 5 end;got=nil;A:CommGuild('BLTEST3','x',function(ok) got=ok end);assert(got==false,'real failure reported')
+  assert(not A:CommGuild('BLTEST3',string.rep('x',256),function(ok) got=ok end),'too long message refused')
+  -- A reservation nobody heard about reserves nothing.
+  A.db={settings={},fullScans={}};answer=function() return 11 end
+  local won;A:ClaimOrders({{id=77,lines={}}},function() won=true end);advance(60)
+  assert(not won and not A.db.manageMine[77],'unheard claim must not win')
+  answer=nil;A:ClaimOrders({{id=77,lines={}}},function() won=true end);advance(4);assert(won,'heard claim wins')
+  -- /reload during a hand-over: the entry is freed again; delivered ones are cleaned up.
+  A.db.peerOutbox={{messageId='1-000001',target='Borin',code='BL1|1,1,item:1:',createdAt=clock-60,status='transmitting',sending=true},
+    {messageId='1-000002',target='Borin',code='x',createdAt=clock-2*86400,status='peer_ack'}}
+  A:InitPeer();assert(#A.db.peerOutbox==1 and A.db.peerOutbox[1].sending==false and A.db.peerOutbox[1].status=='retry_pending','stuck transfer freed')
+  -- Offline target: not a single whisper (it would only spam the chat).
+  GetNumGuildMembers=function() return 1 end;GetGuildRosterInfo=function() return 'Borin-Everlook',nil,nil,nil,nil,nil,nil,nil,false end
+  wire={};A:RetryPendingPeers(true);assert(#wire==0,'offline player not whispered')
+  GetGuildRosterInfo=function() return 'Borin-Everlook',nil,nil,nil,nil,nil,nil,nil,true end
+  A:RetryPendingPeers(true);assert(#wire==1 and wire[1].m:match('^D|1%-000001|1|1|'),'online player gets it')
+
+  -- Encoding keeps every item, variant, count and view-only amount.
+  timers={}
+  local scan={capturedAt=clock,guild='Hausmeister',guildRealm='Everlook',mode='all',quality='unverified',skippedTabs=0,character='Tester',items={},tabs={}}
+  for i=1,400 do
+    local id=2000+i*37;scan.items[i]={itemID=id,itemKey='item:'..id..(i%50==0 and ':0:0:'..i..':-12' or '::::::::90:71:::::'),count=(i*7)%200+1,itemLink='|h[X]|h'}
+  end
+  A.ViewOnlyCounts,oldView=function(_,s) if s and s.viewOnly then return s.viewOnly end return {[scan.items[3].itemKey]=5} end,A.ViewOnlyCounts
+  local data,n=A:EncodeStock(scan);local items,view=A:DecodeStock(data)
+  assert(n==400 and #items==400 and #data<5000,'compact: '..#data)
+  local want={};for _,x in ipairs(scan.items) do want[x.itemKey]=x.count end
+  for _,x in ipairs(items) do assert(want[x.itemKey]==x.count,'item changed: '..x.itemKey) end
+  assert(view[scan.items[3].itemKey]==5,'view-only kept')
+  for _,bad in ipairs({'','x',';zz.zz.9','::;0','abc|;1',';1.0',';'..string.rep('z',30)}) do assert(not A:DecodeStock(bad),'garbage refused: '..bad) end
+
+  -- Two players: Tester shares, Aria receives. Same code, two databases.
+  local sessions={Tester={db={settings={},fullScans={scan}},net={parts={},asked={},served={},failed={}}},
+                  Aria={db={settings={},fullScans={}},net={parts={},asked={},served={},failed={}}}}
+  local net=A._stockNet
+  local function become(who)
+    UnitName=function() return who end;A.db=sessions[who].db
+    for k in pairs(net) do net[k]=nil end;for k,v in pairs(sessions[who].net) do net[k]=v end
+  end
+  local current
+  local function as(who,fn)
+    local back=current;if back then local c={};for k,v in pairs(net) do c[k]=v end;sessions[back].net=c end
+    become(who);current=who;fn()
+    local c={};for k,v in pairs(net) do c[k]=v end;sessions[who].net=c
+    if back then become(back) end;current=back
+  end
+  local owner
+  C_Timer.After=function(s,fn) local who=current;timers[#timers+1]={at=clock+s,fn=function() if who then as(who,fn) else fn() end end} end
+  local drop
+  C_ChatInfo.SendAddonMessage=function(p,m,ch) wire[#wire+1]={m=m,from=current,at=clock}
+    local from=current;if drop and drop(m) then return 0 end
+    timers[#timers+1]={at=clock+.1,fn=function() for who in pairs(sessions) do as(who,function() A:ReceiveStockMessage(p,m,ch,from..'-Everlook') end) end end}
+    return 0 end
+  wire={}
+  local asked;A.Confirm=function(_,t,fn) asked=fn end
+  as('Tester',function() A:StockScanned(scan) end);assert(asked,'manager is asked before anything is shared')
+  advance(300);assert(#wire==0,'nothing shared without consent')
+  as('Tester',asked)
+  local lost=0;drop=function(m) if m:match('^P|') and lost<1 then lost=lost+1;return true end end
+  advance(400)
+  local shared=sessions.Aria.db.sharedStock and sessions.Aria.db.sharedStock['Hausmeister|Everlook']
+  assert(shared and shared.count==400 and shared.by=='Tester','stock arrived despite a lost part')
+  for i=11,#wire do assert(wire[i].at-wire[i-10].at>0,'never more than the allowed burst') end
+  as('Aria',function()
+    local s=A:CurrentStock();assert(s.shared and #s.items==400 and s.viewOnly[scan.items[3].itemKey]==5,'member sees the shared stock')
+    assert(#A.db.fullScans==0,'shared stock never mixes with own scans (nothing for the website)')
+  end)
+  -- Next login: same stock, one short message, no transfer.
+  wire={};as('Aria',function() A:AnnounceStock(1,2) end);advance(200)
+  assert(#wire==1 and wire[1].m:match('^H|'),'nothing sent again: '..#wire)
+  -- Newer but identical count: only the date moves on.
+  local again={};for k,v in pairs(scan) do again[k]=v end;again.capturedAt=math.floor(clock)
+  sessions.Tester.db.fullScans[2]=again;wire={};as('Tester',function() A:StockScanned(again) end);advance(400)
+  assert(sessions.Aria.db.sharedStock['Hausmeister|Everlook'].ts==again.capturedAt and #wire<=2,'only the date is updated: '..#wire)
+  -- Lies about the future, broken data and other channels are ignored.
+  as('Aria',function()
+    local before=A.db.sharedStock['Hausmeister|Everlook'].ts
+    A:ReceiveStockMessage('BLSTOCK1','H|1|'..(math.floor(clock)+9999)..'|00000001|5|Fake','GUILD','Kaelis-Everlook');assert(not net.askQueued,'future date ignored')
+    A:ReceiveStockMessage('BLSTOCK1','P|'..(math.floor(clock)+5)..'|00000001|1|1|;1.5','GUILD','Kaelis-Everlook')
+    A:ReceiveStockMessage('BLSTOCK1','P|'..(math.floor(clock)+5)..'|00000001|1|1|;1.5','WHISPER','Kaelis-Everlook')
+    assert(A.db.sharedStock['Hausmeister|Everlook'].ts==before,'wrong checksum ignored')
+    -- Another guild on the same account never shows this guild's stock.
+    GetGuildInfo=function() return 'Andere Gilde','Rang',1,nil end
+    A.db.fullScans={scan};assert(A:CurrentStock()==nil,'stock belongs to its guild');A.db.fullScans={}
+    GetGuildInfo=function() return 'Hausmeister','Rang',1,nil end
+  end)
+  -- No bulk transfer in a fight or raid.
+  wire={};InCombatLockdown=function() return true end;as('Tester',function() A:AnnounceStock(1,2) end);advance(60);assert(#wire==0,'quiet in combat')
+  InCombatLockdown=nil;advance(30);assert(#wire>=1,'continues afterwards')
+  A.ViewOnlyCounts=oldView
+  C_ChatInfo,C_Timer.After,time,GetTime,A.Message,IsInGuild,GetGuildInfo=oldCI,oldAfter,oldTime,oldGetTime,oldMsg,oldGuild,oldGI
+  UnitName,A.db,Banklord_ServerState,GetGuildRosterInfo,GetNumGuildMembers,A.Confirm=oldPN,oldDb,oldState,oldRoster,oldN,oldConfirm
+end
+print('PASS: message queue and stock sharing (throttle, lost parts, consent, no duplicates, guild separation)')
 
 -- Several bank managers: reservations on the guild channel, never twice.
 do

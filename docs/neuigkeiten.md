@@ -20,6 +20,13 @@ Ideen ohne festen Termin. Wünsche gern über **Hilfe & Feedback → Idee vorsch
 
 ## Fertig
 
+### 1.16 – Bestand direkt im Spiel (30.12.2026)
+- **Bankbestand für alle:** Stimmt ein Bankverwalter zu, sieht die ganze Gilde den Bestand im Spiel, auch ohne Website und Companion. [So geht's](bankverwalter.md#bestand-im-spiel-teilen)
+- **Zuverlässiger senden:** Bremst WoW die Addon-Nachrichten, gehen sie nicht mehr verloren. Eine Reservierung zwischen Bankverwaltern gilt erst, wenn die Nachricht wirklich raus ist.
+- **Bestellen ohne Companion:** Banklord sucht selbst eine Bankverwaltung, die online ist, und übergibt ihr den Warenkorb.
+- **Behoben:** Ein Einzelfach-Scan ersetzt nicht mehr den ganzen Bestand. Bei mehreren Gilden erscheint immer der Bestand der richtigen Gilde. Eine unterbrochene Warenkorb-Übergabe bleibt nicht mehr hängen. Bestellungen verschwinden nicht mehr, wenn eine von mehreren Gilden-Websites kurz nicht antwortet.
+- Ruhiger im Chat, Eintrag im Addon-Menü an der Minikarte, Vorbereitung für CurseForge. Addon 0.20.0, Companion 0.16.1.
+
 ### 1.15 – Hilfe auf jeder Seite (30.12.2026)
 - **Hilfe-Knopf:** Oben auf jeder Seite erklärt „❓ Hilfe“ in wenigen Schritten, was du dort tun kannst, und führt zur passenden Anleitung. Im Spiel gibt es dafür das „?“ im Banklord-Fenster.
 - **Erste Schritte:** Neue Mitglieder, Bankverwalter und Admins sehen auf einen Blick, was noch einzurichten ist.

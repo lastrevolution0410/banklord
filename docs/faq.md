@@ -38,7 +38,7 @@ Banklord ist ein normales Addon und nutzt nur die offizielle Addon-Schnittstelle
 
 ### Brauche ich den Companion?
 
-Für das Bestellen im Spiel mit automatischer Übertragung: ja. Ohne Companion kannst du auf der Website bestellen oder deinen Warenkorb mit `/banklord senden <Spieler>` an jemanden übergeben, der ihn hochlädt. Bankverwalter brauchen den Companion, damit Scans und Ausgaben auf der Website ankommen.
+Für das Bestellen im Spiel mit automatischer Übertragung: ja. Ohne Companion kannst du auf der Website bestellen. Oder du klickst im Spiel auf Bestellen: Banklord sucht dann eine Bankverwaltung, die online ist, und übergibt ihr deinen Warenkorb. Sie muss ihn auf der Website noch annehmen. Den Bankbestand siehst du auch ohne Companion, wenn deine Gilde ihn [im Spiel teilt](bankverwalter.md#bestand-im-spiel-teilen). Bankverwalter brauchen den Companion, damit Scans und Ausgaben auf der Website ankommen.
 
 ### Muss ich vor dem Spielen etwas aktualisieren?
 

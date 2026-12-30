@@ -13,6 +13,7 @@
 | Data | Stored at | Who can see it |
 |---|---|---|
 | Guild bank stock (scans) | Guild website | All guild members |
+| Bank stock shared in game (only after a bank manager agreed) | Addon storage on the guild's PCs | Everyone in the guild with Banklord, including tabs their rank cannot open |
 | Orders, recipient character | Guild website | The member, bank managers, officers, admins |
 | E-mail, display name, password hash | Guild website | Admins (e-mail), nobody (password) |
 | Character names and realm | Guild website | Guild members |

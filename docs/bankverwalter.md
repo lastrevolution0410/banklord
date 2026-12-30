@@ -11,6 +11,8 @@ Diese Anleitung gilt für alle mit der Rolle **Bankverwalter**, **Offizier** ode
 1. [Neue Bestellungen bemerken](#neue-bestellungen-bemerken)
 2. [An der Gildenbank: entnehmen](#an-der-gildenbank-entnehmen)
 3. [Am Briefkasten: versenden](#am-briefkasten-versenden)
+4. [Bestand im Spiel teilen](#bestand-im-spiel-teilen)
+4. [Bankfach aufräumen](#bankfach-aufräumen)
 4. [Mehrere Bankverwalter](#mehrere-bankverwalter)
 5. [Neue Mitglieder bestätigen](#neue-mitglieder-bestätigen)
 6. [Auf der Website](#auf-der-website)
@@ -113,6 +115,17 @@ Nur Briefe, die Banklord selbst vorbereitet hat, zählen als Ausgabe. Änderst d
 **Storniert ein Mitglied** seine Bestellung im Spiel, ist sie bei dir sofort gesperrt.
 
 **Ablehnen:** Im Banklord-Fenster unter **Aufträge** neben jeder Bestellung „Ablehnen“ (mit Rückfrage) oder `/banklord ablehnen <Nr>`. Andere Verwalter sehen die Bestellung sofort als abgelehnt; die Website und das Mitglied erfahren es nach deinem nächsten `/reload`.
+
+---
+
+## Bestand im Spiel teilen
+
+Nach dem ersten vollständigen Scan fragt Banklord: **„Bankbestand mit der Gilde teilen?“** Klickst du auf **„Ja“**, sehen alle in der Gilde mit Banklord den Bestand direkt im Spiel, auch ohne Website und Companion.
+
+- Der Bestand geht von Addon zu Addon. Das dauert je nach Größe etwa eine Minute und pausiert im Kampf und in Instanzen.
+- **Wichtig:** Alle sehen dann auch Fächer, die ihr Rang nicht öffnen darf. Soll das nicht sein, klicke auf „Nein“.
+- Ändern kannst du das unter **„Einstellungen“** im Banklord-Fenster. Bereits geteilte Bestände bleiben bei den anderen gespeichert.
+- Geteilt wird nur, wenn du **alle** Fächer lesen kannst.
 
 ---
 

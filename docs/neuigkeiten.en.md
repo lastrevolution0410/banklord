@@ -20,6 +20,13 @@ Ideas without a fixed date. Send wishes via **Help & feedback → Suggest an ide
 
 ## Done
 
+### 1.16 – Stock right in the game (30 Dec 2026)
+- **Bank stock for everyone:** once a bank manager agrees, the whole guild sees the stock in game, even without website and Companion. [How it works](bankverwalter.en.md#sharing-the-stock-in-game)
+- **More reliable messages:** when WoW throttles addon messages they are no longer lost. A reservation between bank managers only counts once the message has really left.
+- **Ordering without the Companion:** Banklord looks for a bank manager who is online and hands the cart over.
+- **Fixed:** scanning a single tab no longer replaces the whole stock. With several guilds you always see the right guild's stock. An interrupted cart hand-over no longer gets stuck. Orders no longer disappear when one of several guild websites does not answer for a moment.
+- Quieter chat, entry in the addon menu at the minimap, preparation for CurseForge. Addon 0.20.0, Companion 0.16.1.
+
 ### 1.15 – Help on every page (30 Dec 2026)
 - **Help button:** “❓ Help” at the top of every page explains in a few steps what you can do there and links to the right guide. In game, use the “?” in the Banklord window.
 - **First steps:** new members, bank managers and admins see at a glance what is left to set up.

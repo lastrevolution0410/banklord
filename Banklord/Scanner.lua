@@ -154,7 +154,16 @@ function A:_FinishScan()
     finished = result.scannedTabs, eligible = result.eligibleTabs,
     failed = result.failedTabs, skipped = result.skippedTabs,
   }
+  -- A single tab is only a check: storing it would hide the rest of the bank
+  -- in the catalog and make the website refuse the next upload.
+  if run.mode == "current" and run.completed > 0 then
+    self:Message(A:Tr("Fach geprüft: %d belegte Plätze, %d verschiedene Gegenstände. Für den Bankbestand bitte die ganze Bank scannen."):format(
+      result.occupiedSlots, #result.items))
+    return self:RefreshScanProgress()
+  end
   if run.completed > 0 then
+    local _, guildRealm = self:CurrentGuild()
+    result.guildRealm = guildRealm
     self.db.fullScans = self.db.fullScans or {}
     -- The bank snapshot history stays intact; previously captured optional
     -- metadata is dropped to keep SavedVariables below the 4 MiB importer cap.
@@ -164,7 +173,17 @@ function A:_FinishScan()
     end
     -- Snapshot replacement, not addition. Retain only the 3 most recent attempts.
     table.insert(self.db.fullScans, result)
-    while #self.db.fullScans > MAX_STORED_RUNS do table.remove(self.db.fullScans, 1) end
+    while #self.db.fullScans > MAX_STORED_RUNS do
+      -- Prefer dropping an old scan of a guild that has a newer one.
+      local drop, seen = 1, {}
+      for i = #self.db.fullScans, 1, -1 do
+        local s = self.db.fullScans[i]
+        local key = tostring(s.guild) .. "|" .. tostring(s.guildRealm or s.realm)
+        if seen[key] then drop = i end
+        seen[key] = true
+      end
+      table.remove(self.db.fullScans, drop)
+    end
     self:Message(A:Tr("Scan beendet: %d/%d lesbare Fächer, %d belegte Slots, %d unterschiedliche Item-Varianten. Status=%s."):format(
       result.scannedTabs, result.eligibleTabs, result.occupiedSlots, #result.items, result.quality))
     self:ScanNote(A:Tr("Lokal erfasst. Companion überträgt automatisch nach /reload oder Logout."))
@@ -174,6 +193,7 @@ function A:_FinishScan()
   if run.completed > 0 and self.EnrichSnapshotWithClientMetadata then
     self:EnrichSnapshotWithClientMetadata(result)
   end
+  if run.completed > 0 and self.StockScanned then self:StockScanned(result) end
   self:RefreshScanProgress()
 end
 

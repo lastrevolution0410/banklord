@@ -3,6 +3,8 @@
 -- not through Blizzard's frames, so other guild bank or mail addons (combined
 -- tab views, Postal, ...) may replace those frames without breaking this.
 local A=Banklord
+-- Retail keeps these in C_Item; never define Blizzard globals ourselves.
+local function GetItemInfo(...) local f=_G.GetItemInfo or (C_Item and C_Item.GetItemInfo);if f then return f(...) end end
 local PREFIX='BLNEW1'
 local MAX_ROWS=10
 
@@ -308,6 +310,10 @@ function A:OfferPickup()
   end)
 end
 
+local function lname(s) return (tostring(s or ''):gsub("[%s'%-]",''):lower()) end
+local function short(n) return A:PlainName(n) end
+local function meName() return A:PlayerName() or '?' end
+
 function A:BroadcastNewOrder(character,code)
   local lines,pieces=0,0
   for part in tostring(code):sub(5):gmatch('[^|]+') do
@@ -315,8 +321,7 @@ function A:BroadcastNewOrder(character,code)
     lines=lines+1;pieces=pieces+qty
   end
   local payload=('N|%s|%d|%d'):format(tostring(character):gsub('|',''):sub(1,80),lines,pieces)
-  local send=(C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
-  if send and IsInGuild and IsInGuild() then pcall(send,PREFIX,payload,'GUILD') end
+  self:CommGuild(PREFIX,payload)
 end
 
 function A:ReceiveManageMessage(prefix,payload,channel,sender)
@@ -329,7 +334,12 @@ function A:ReceiveManageMessage(prefix,payload,channel,sender)
   if payload:match('^[CDXQRPZ]') then return self:ReceiveCoordination(payload,sender) end
   if not self:IsBankManager() then return end
   local who,lines,pieces=payload:match('^N|([^|]+)|(%d+)|(%d+)$')
-  if not who then return end
+  if not who or lname(short(sender))==lname(meName()) then return end
+  -- One notice per player every 20 seconds is enough.
+  self.noticeFrom=self.noticeFrom or {}
+  local key=lname(short(sender))
+  if self.noticeFrom[key] and time()-self.noticeFrom[key]<20 then return end
+  self.noticeFrom[key]=time()
   local list=store('liveNotices')
   list[#list+1]={at=time(),who=tostring(who):sub(1,80)}
   while #list>30 do table.remove(list,1) end
@@ -349,19 +359,22 @@ end
 -- offline cannot send the same order again.
 local CLAIM_WINDOW,CLAIM_TTL,SENT_TTL=3,6*3600,30*86400
 local function now() return (GetServerTime and GetServerTime()) or time() end
-local function lname(s) return (tostring(s or ''):gsub("[%s'%-]",''):lower()) end
-local function short(n) return A:PlainName(n) end
-local function meName() return A:PlayerName() or '?' end
-local function guildSend(payload)
-  local f=(C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
-  if f and IsInGuild and IsInGuild() then pcall(f,PREFIX,payload,'GUILD') end
-end
+local function guildSend(payload,done,opt) A:CommGuild(PREFIX,payload,done,opt or {ttl=1800}) end
 -- Several ids per message (addon messages are limited to 255 bytes).
-local function sendIds(head,ids)
-  local chunk={}
-  local function flush() if #chunk>0 then guildSend(head..table.concat(chunk,',')) end;chunk={} end
+-- done(ok) is called once all of them have left (or one of them could not).
+local function sendIds(head,ids,done,opt)
+  local chunk,open,good,filled={},0,true,false
+  local function finish() if done and filled and open==0 then local f=done;done=nil;f(good) end end
+  local function flush()
+    if #chunk>0 then
+      open=open+1
+      guildSend(head..table.concat(chunk,','),function(ok) open=open-1;good=good and ok;finish() end,opt)
+    end
+    chunk={}
+  end
   for _,id in ipairs(ids) do chunk[#chunk+1]=tostring(id);if #chunk>=25 then flush() end end
   flush()
+  filled=true;finish()
 end
 local function idList(s)
   local out={}
@@ -392,8 +405,15 @@ function A:ClaimOrders(orders,fn)
   end
   if #want==0 then return end
   if #fresh==0 then return fn(want) end
-  sendIds(('C|%d|0|'):format(now()),fresh)
   self:Message(A:Tr('Reserviere %d Bestellung(en) bei den anderen Verwaltern …'):format(#fresh))
+  -- The waiting time starts when the announcement has really left. If WoW did
+  -- not let it through, nobody could object: then nothing is reserved.
+  sendIds(('C|%d|0|'):format(now()),fresh,function(sent)
+  if not sent then
+    for _,id in ipairs(fresh) do mine[id]=nil end
+    A:Message(A:Tr('WoW lässt gerade keine Absprache mit den anderen Bankverwaltern zu. Bitte gleich noch einmal versuchen.'))
+    return A:RefreshManagePanel()
+  end
   C_Timer.After(CLAIM_WINDOW,function()
     local won={}
     for _,o in ipairs(want) do
@@ -404,6 +424,7 @@ function A:ClaimOrders(orders,fn)
     if #won>0 then fn(won) end
     A:RefreshManagePanel()
   end)
+  end,{ttl=20})
 end
 
 function A:ReleaseOrders(ids)
@@ -441,8 +462,7 @@ function A:NotifyRecipient(o,partial)
   if not to then return end
   -- WoW Forever: whisper to the name exactly as the guild roster spells it.
   if self:GameFlavor()=='forever' then local _,raw=self:RosterMember(to);to=raw or to end
-  local f=(C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
-  if f then pcall(f,PREFIX,('S|%d|%d'):format(o.id,partial and 1 or 0),'WHISPER',to) end
+  if self:GuildMemberOnline(to)~=false then self:CommSend(PREFIX,('S|%d|%d'):format(o.id,partial and 1 or 0),'WHISPER',to) end
 end
 function A:ReceiveShipped(id,partial,sender)
   local function accept(retry)
@@ -1125,7 +1145,7 @@ for _,e in ipairs({'PLAYER_ENTERING_WORLD','PLAYER_GUILD_UPDATE','MAIL_SHOW','MA
 events:SetScript('OnEvent',function(_,event,...)
   if not A.db then return end
   if event=='PLAYER_ENTERING_WORLD' or event=='PLAYER_GUILD_UPDATE' then A:RememberCharacter();A:StartJoinRequests();A:OfferPickup()
-    if C_Timer then C_Timer.After(20,function() A:AnnounceVersion() end) end
+    if C_Timer then C_Timer.After(20,function() A:AnnounceVersion() end);A:AnnounceStock(15,40) end
   elseif event=='MAIL_SHOW' then A.mailOpen=true;A:ShowManagePanel('mail',MailFrame)
   elseif event=='MAIL_CLOSED' then
     A.mailOpen=nil;A.mailPrepared,A.mailAll=nil,false;A:HideManagePanel('mail')
@@ -1177,8 +1197,7 @@ end
 local JOIN='BLJOIN1'
 local function norm(s) return tostring(s or ''):gsub("[%s'%-]",''):lower() end
 local function send(payload,channel,target)
-  local f=(C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
-  if f then pcall(f,JOIN,payload,channel,target) end
+  if channel=='GUILD' then A:CommGuild(JOIN,payload) else A:CommSend(JOIN,payload,channel,target) end
 end
 
 -- Full roster name ("Name-Realm") of a guild member, or nil.
@@ -1225,6 +1244,12 @@ end
 local function claimKey()
   local k=type(Banklord_Claim)=='table' and Banklord_Claim.key
   if type(k)=='string' and #k==64 and k:match('^%x+$') then return k:lower() end
+end
+
+-- Is there a Banklord Companion on this PC that carries data to a website?
+function A:HasCompanion()
+  local g,r=self:CurrentGuild()
+  return claimKey()~=nil or (g and self:ConnectionFor(g,r)~=nil) or state().generatedAt~=nil
 end
 
 function A:SendJoinRequest()
@@ -1290,8 +1315,9 @@ function A:StartJoinRequests()
     tries=tries+1
     local g,r=A:CurrentGuild()
     -- Addon without Companion: say plainly what is missing, once per session.
-    if tries==1 and g and not claimKey() and not A:ConnectionFor(g,r) then
-      A:Message(A:Tr('Noch nicht verbunden: Lade auf der Website deiner Gilde das Banklord-Setup herunter (großer Knopf „Setup herunterladen“), installiere es und starte WoW neu.'))
+    if tries==1 and g and not A:HasCompanion() and not A.db.companionHintShown then
+      A.db.companionHintShown=true
+      A:Message(A:Tr('Banklord läuft. Nutzt deine Gilde die Banklord-Website? Dann hol dir dort das Setup, damit deine Bestellungen von selbst ankommen. Ohne Website siehst du den Bankbestand, den deine Gilde teilt.'))
     end
     if not claimKey() or (g and A:ConnectionFor(g,r)) or tries>6 then return end
     A:SendJoinRequest()
@@ -1325,11 +1351,14 @@ function A:ReceiveVersion(other)
   if A:IsNewerVersion(other) then
     if not self.versionHintShown then
       self.versionHintShown=true
-      self:Message(A:Tr('Neuere Banklord-Version in der Gilde gesehen (%s, du hast %s). Starte den Companion, er aktualisiert das Addon von selbst. Danach /reload.'):format(other,tostring(A.version)))
+      self:Message(A:Tr('Neue Banklord-Version in der Gilde gesehen: %s (du hast %s). Sie kommt über den Companion oder deine Addon-App.'):format(other,tostring(A.version)))
     end
-  elseif A:IsNewerVersion(A.version,other) then
-    self:AnnounceVersion()
+  elseif A:IsNewerVersion(A.version,other) and not self.versionReply and C_Timer then
+    -- One player answers, not everybody: wait a little and stay quiet if somebody was faster.
+    local token={};self.versionReply=token
+    C_Timer.After(2+math.random()*18,function() if A.versionReply==token then A.versionReply=nil;A:AnnounceVersion() end end)
   end
+  if not A:IsNewerVersion(A.version,other) then self.versionReply=nil end
 end
 
 function A:ReceiveJoinMessage(prefix,payload,channel,sender)

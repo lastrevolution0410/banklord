@@ -21,7 +21,7 @@
 | `Catalog.lua`, `UI.lua`, `Minimap.lua` | Katalog, Fenster, Minikarten-Knopf |
 | `Orders.lua` | Warenkorb und Bestellungen im Spiel |
 | `Manage.lua` | Bankverwalter: Hinweise, Entnehmen, Versenden, Absprache, Freischaltung |
-| `Peer.lua` | Warenkorb an Mitspieler übergeben |
+| `Peer.lua` | Senden und Empfangen im Spiel: Warteschlange, Warenkorb-Übergabe, geteilter Bankbestand |
 | `Feedback.lua` | Hilfe & Feedback im Spiel |
 | `Locale.lua` | Englische Texte (Deutsch ist der Quelltext) |
 | `ServerState.lua`, `Claim.lua` | Werden vom Companion geschrieben |
@@ -32,7 +32,10 @@
 |---|---|
 | `BLNEW1` | `N` neue Bestellung · `C` Reservierung · `D` versendet · `X` freigegeben · `Q` Stand erfragen |
 | `BLJOIN1` | `K` öffentlicher Schlüssel eines neuen Mitglieds · `S` Antwort mit Website-Adresse (Flüstern) |
-| `BLSYNC1` | Warenkorb-Übergabe zwischen Spielern |
+| `BLSYNC1` | Warenkorb-Übergabe zwischen Spielern · `W`/`M` Bankverwaltung suchen, die online ist |
+| `BLSTOCK1` | Bankbestand teilen: `H` „diesen Stand habe ich“ · `G` „bitte senden“ · `P` ein Teilstück |
+
+Alle Nachrichten laufen über `A:CommSend` in `Peer.lua`. WoW erlaubt je Präfix etwa 10 Nachrichten auf einmal, danach eine pro Sekunde. Die Warteschlange hält das ein, wiederholt gebremste Nachrichten und meldet dem Aufrufer, ob sie rausgingen. Nie direkt `SendAddonMessage` aufrufen.
 
 ## Lokal starten
 

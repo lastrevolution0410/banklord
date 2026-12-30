@@ -38,7 +38,7 @@ Banklord is a normal addon and only uses the official addon interface. It does n
 
 ### Do I need the Companion?
 
-For ordering in game with automatic transfer: yes. Without the Companion you can order on the website or hand your cart to someone with `/banklord senden <player>` who uploads it. Bank managers need the Companion so that scans and deliveries reach the website.
+For ordering in game with automatic transfer: yes. Without the Companion you can order on the website. Or click order in game: Banklord then looks for a bank manager who is online and hands your cart over. They still have to accept it on the website. You also see the bank stock without the Companion if your guild [shares it in game](bankverwalter.en.md#sharing-the-stock-in-game). Bank managers need the Companion so that scans and deliveries reach the website.
 
 ### Do I have to update anything before playing?
 

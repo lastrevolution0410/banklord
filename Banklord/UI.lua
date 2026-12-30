@@ -2,6 +2,9 @@
 -- Uses Blizzard's insecure UI frames; no protected actions or foreign addon dependencies.
 -- Local snapshot and cart drafts are NEVER presented as live or server-confirmed.
 local A = Banklord
+-- Retail keeps these in C_Item; never define Blizzard globals ourselves.
+local function GetItemInfo(...) local f=_G.GetItemInfo or (C_Item and C_Item.GetItemInfo);if f then return f(...) end end
+local function GetItemIcon(...) local f=_G.GetItemIcon or (C_Item and C_Item.GetItemIconByID);if f then return f(...) end end
 local WINDOW_W, WINDOW_H = 1030, 670
 -- Blizzard game fonts and original frame textures; no external assets or addon hooks.
 local COLORS = {
@@ -222,10 +225,10 @@ local function categoryButton(parent,w,h,handler)
   return b
 end
 local function latestScan()
-  local scans=A.db and A.db.fullScans or {}
-  return scans[#scans]
+  return A.db and A:CurrentStock() or nil
 end
 local function itemName(item)
+  if not item.itemLink and A.StockItemLink then A:StockItemLink(item) end
   local found=type(item.itemLink)=='string' and item.itemLink:match('|h%[([^%]]+)%]|h')
   if found then return found end
   if type(GetItemInfo)=='function' then
@@ -788,8 +791,16 @@ tooltipOption:SetScript('OnClick',function(self)
 end)
 text(advanced,'GameFontHighlightSmall',29,-152,920,
   'Hintergrund – aus: durchsichtig, an: dunkle Fläche (besser lesbar).   Tooltips – zeigt „Gildenbank: 20“ beim Überfahren eines Gegenstands.',COLORS.muted)
-text(advanced,'GameFontNormal',26,-200,900,'Sprache und Minikarte',COLORS.gold)
-text(advanced,'GameFontHighlightSmall',26,-222,924,
+do
+  local share=CreateFrame('CheckButton','BanklordShareCheckbox',advanced,'UICheckButtonTemplate')
+  share:SetPoint('TOPLEFT',advanced,'TOPLEFT',28,-172);share:SetSize(28,28)
+  local caption=advanced:CreateFontString(nil,'OVERLAY','GameFontHighlight')
+  caption:SetPoint('LEFT',share,'RIGHT',11,0);caption:SetText(A:Tr('Meinen Bank-Scan im Spiel mit der Gilde teilen'));track(caption,'Meinen Bank-Scan im Spiel mit der Gilde teilen')
+  share:SetScript('OnShow',function(self) self:SetChecked(A.db and A:StockSharing()==true) end)
+  share:SetScript('OnClick',function(self) A:SetStockSharing(self:GetChecked()==true) end)
+end
+text(advanced,'GameFontNormal',26,-208,900,'Sprache und Minikarte',COLORS.gold)
+text(advanced,'GameFontHighlightSmall',26,-230,924,
   'Sprache: /banklord lang de, /banklord lang en oder /banklord lang auto.   Minikarten-Knopf ein/aus: /banklord minimap',COLORS.muted)
 text(advanced,'GameFontNormal',26,-270,900,'Warenkorb ohne Companion übergeben',COLORS.gold)
 text(advanced,'GameFontHighlightSmall',26,-292,924,
@@ -1058,8 +1069,9 @@ local function buildItemIndex(scan)
   local items={}
   for _,raw in ipairs(scan and scan.items or {}) do
     local quality,level,class,subclass=itemProperties(raw.itemID)
+    local shown=itemName(raw)
     items[#items+1]={
-      id=raw.itemID,key=raw.itemKey,link=raw.itemLink,name=itemName(raw),
+      id=raw.itemID,key=raw.itemKey,link=raw.itemLink,name=shown,
       count=tonumber(raw.count) or 0,quality=quality,level=level,
       class=class or A:Tr('Weitere Gegenstände'),subclass=subclass,
       iconTexture=raw.iconTexture,
@@ -1124,9 +1136,9 @@ function A:RefreshUI()
   backgroundOption:SetChecked(self.db.settings and self.db.settings.solidBackground==true or false)
   local scan=latestScan()
   refreshGuildTitle()
-  fitText(subtitle,scan and
+  fitText(subtitle,scan and scan.shared and A:Tr('Bankbestand vom %s, geteilt von %s'):format(snapshotTime(scan),tostring(scan.sharedBy or '?')) or scan and
     A:Tr('Letzte Inventur: %s   |   %s/%s Fächer'):format(snapshotTime(scan),tostring(scan.scannedTabs or '?'),tostring(scan.totalTabs or '?')) or
-    A:Tr('Noch keine lokale Inventur. Zum Scannen bitte die Gildenbank öffnen.'),775,104)
+    A:Tr('Noch kein Bankbestand. Er kommt von selbst, sobald jemand aus der Gilde ihn teilt, oder wenn du die Gildenbank öffnest.'),775,104)
   local cartRows,positions,units=cartInfo()
   fitText(footerCart.caption,A:Tr('Warenkorb: %d Pos. / %d Stk.'):format(positions,units),footerCart:GetWidth()-22,40)
   footerLeft:SetText(A:Tr('Bestand vom letzten Scan · Neues wird beim /reload übertragen · Addon %s'):format(tostring(A.version)))

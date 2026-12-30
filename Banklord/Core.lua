@@ -1,14 +1,8 @@
--- Retail moved some item functions into C_Item; provide the classic names.
-if C_Item then
-  if not GetItemInfo and C_Item.GetItemInfo then GetItemInfo = C_Item.GetItemInfo end
-  if not GetItemIcon and C_Item.GetItemIconByID then GetItemIcon = C_Item.GetItemIconByID end
-  if not GetItemStats and C_Item.GetItemStats then GetItemStats = C_Item.GetItemStats end
-end
 -- Banklord / MoP Classic 5.5.4 / Interface 50504
 -- Read-only bank interaction detection; no protected actions or network requests.
 Banklord = Banklord or {}
 local A = Banklord
-A.version = "0.19.0"
+A.version = "0.20.0"
 A.bankOpen = false
 A.lastBankEvent = "noch keines" -- display-only default, translated in Debug()
 A.frame = CreateFrame("Frame")
@@ -194,6 +188,7 @@ function A:OnEvent(event, ...)
     A.loadedAt = time()
     if A.ApplyUILocale then A:ApplyUILocale() end
     if A.InitPeer then A:InitPeer() end
+    if A.InitStock then A:InitStock() end
     if A.ReconcileOrderOutbox then A:ReconcileOrderOutbox() end
     if A.ReconcileFeedback then A:ReconcileFeedback() end
     if A.ReconcileWanted then A:ReconcileWanted() end
@@ -225,6 +220,10 @@ function A:OnEvent(event, ...)
     if A.RefreshUI then A:RefreshUI() end
     if A.OnBankStateChanged then A:OnBankStateChanged() end
   elseif event == "CHAT_MSG_ADDON" then
+    -- Newer clients may hide message contents from addons during encounters.
+    local _, body, _, from = ...
+    if type(issecretvalue) == "function" and (issecretvalue(body) or issecretvalue(from)) then return end
+    if A.ReceiveStockMessage then A:ReceiveStockMessage(...) end
     if A.ReceivePeerMessage then A:ReceivePeerMessage(...) end
     if A.ReceiveManageMessage then A:ReceiveManageMessage(...) end
     if A.ReceiveJoinMessage then A:ReceiveJoinMessage(...) end
@@ -261,6 +260,9 @@ function A:Debug()
       #self.scanRun.queue, tostring(self.scanRun.currentTab), tostring(self.scanRun.retries)))
   end
 end
+
+-- Entry in the game's own addon menu at the minimap (named in the .toc).
+function Banklord_OnAddonCompartmentClick() A:ToggleUI() end
 
 SLASH_BANKLORD1 = "/banklord"
 SLASH_BANKLORD2 = "/bl"
