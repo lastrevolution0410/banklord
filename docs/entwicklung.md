@@ -6,7 +6,7 @@
 
 | Teil | Ordner | Technik |
 |---|---|---|
-| Addon | [`Banklord/`](../Banklord) | Lua 5.1, WoW-API; eine TOC für alle Versionen (`## Interface: 11508, 20505, 50504, 110207, 120005`) |
+| Addon | [`Banklord/`](../Banklord) | Lua 5.1, WoW-API; eine TOC für alle Versionen (`## Interface: 11508, 11509, 16001, 20505, 20506, 50504, 110207, 120005, 120105, 120107`) |
 | Website und API | [`backend/`](../backend) | PHP 8.2 ohne Framework, MariaDB/MySQL; Migrationen in `backend/sql/` |
 | Desktop-App | [`app/`](../app) | Go 1.23: Setup und Updater (`app/`), Companion (`app/companion`, `app/cmd/companion`) |
 | Werkzeuge | [`dev/`](../dev) | Docker-Umgebung, Release-Bau, Simulationen |

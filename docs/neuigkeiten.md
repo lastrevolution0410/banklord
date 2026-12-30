@@ -21,6 +21,7 @@ Ideen ohne festen Termin. Wünsche gern über **Hilfe & Feedback → Idee vorsch
 ## Fertig
 
 ### 1.12 – Konten verwalten (19.11.2026)
+- 1.13.1: Nach einem WoW-Patch bleibt Banklord nutzbar: Der Update-Dienst passt das Addon von selbst an die neue Spielversion an. Neue Hilfe in den häufigen Fragen: „Banklord ist im Spiel plötzlich weg“. Addon 0.17.1.
 - 1.13.0: Addon 0.17.0. Entnahme zählt nur, was wirklich in den Taschen ankommt, und meldet ein erreichtes Tageslimit. Eigene Banklord-Dialoge statt der Blizzard-Fenster (gegen „Banklord wurde geblockt“, vor allem mit Controller). „Jetzt übertragen“ kommt nach einem Kampf von selbst wieder. Gesperrte Aktionen hängen automatisch an Fehlermeldungen. Weniger Chat-Zeilen beim automatischen Scan. WoW Forever: Vor- und Nachnamen auch bei Post, Bestätigung und Absprache der Bankverwalter.
 - 1.12.20: Betreff der Bestellpost: Gildenname und Bestellnummer statt „Banklord“. Addon 0.16.8.
 - 1.12.19: WoW Forever: Gildenbank-Scan klappt jetzt (dort gibt es keinen Realm). Addon 0.16.7.

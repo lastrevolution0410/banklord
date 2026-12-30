@@ -344,6 +344,12 @@ func knownClientPaths() []string {
 	return paths
 }
 func checkUpdateAndApply() string {
+	// First and independent of the server: keep the addon loadable after a game patch.
+	for _, p := range knownClientPaths() {
+		if repinInstalled(p) {
+			log.Printf("%s: Addon an neue Spielversion angepasst", filepath.Base(p))
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	release, cacheOnly, err := fetchReleaseBackground(ctx)

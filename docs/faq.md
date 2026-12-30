@@ -18,6 +18,7 @@
 
 **Hilfe**
 - [Ich habe mein Passwort vergessen](#ich-habe-mein-passwort-vergessen)
+- [Banklord ist im Spiel plötzlich weg](#banklord-ist-im-spiel-plötzlich-weg)
 - [Wie melde ich einen Fehler?](#wie-melde-ich-einen-fehler)
 - [Ich möchte Banklord in meiner Sprache](#ich-möchte-banklord-in-meiner-sprache)
 
@@ -80,6 +81,16 @@ Auch verschiedene Spielversionen gehen mit einem Konto, zum Beispiel eine Gilde 
 ### Ich habe mein Passwort vergessen
 
 Auf der Startseite im Reiter **„Anmelden“** auf **„Passwort vergessen?“** klicken, E-Mail eingeben – du bekommst einen Link, der eine Stunde gilt. Fehlt der Punkt, hat die Website keinen E-Mail-Versand eingerichtet; dann hilft der Betreiber der Website. Schritt für Schritt mit Bild: [Passwort vergessen?](mitglieder.md#passwort-vergessen)
+
+### Banklord ist im Spiel plötzlich weg
+
+Kein Symbol an der Minimap, und `/banklord` tut nichts? Meistens ist das Addon nur ausgeschaltet:
+
+1. In WoW zur **Charakterauswahl** gehen und auf **„AddOns“** klicken.
+2. Bei **Banklord** den Haken setzen. Steht dort „veraltet“, zusätzlich oben **„Veraltete AddOns laden“** anhaken.
+3. Einloggen.
+
+**Woran liegt das?** Meldet WoW „Banklord wurde geblockt“, bitte **„Ignorieren“** wählen (mit Controller die Taste **B**). **„Deaktivieren“** (Taste **A**) schaltet Banklord ganz aus. Nach einem WoW-Patch passt Banklord sich von selbst an die neue Spielversion an, sobald der PC läuft; danach WoW einmal neu starten.
 
 ### Wie melde ich einen Fehler?
 

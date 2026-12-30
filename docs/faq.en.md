@@ -18,6 +18,7 @@
 
 **Help**
 - [I forgot my password](#i-forgot-my-password)
+- [Banklord suddenly disappeared in game](#banklord-suddenly-disappeared-in-game)
 - [How do I report a bug?](#how-do-i-report-a-bug)
 - [I would like Banklord in my language](#i-would-like-banklord-in-my-language)
 
@@ -80,6 +81,16 @@ Different game versions work with one account too, for example one guild in MoP 
 ### I forgot my password
 
 On the start page, in the **“Sign in”** tab, click **“Forgot password?”** and enter your e-mail – you get a link that is valid for one hour. If the option is missing, the website has no e-mail set up; then the website's operator can help. Step by step with a picture: [Forgot your password?](mitglieder.en.md#forgot-your-password)
+
+### Banklord suddenly disappeared in game
+
+No minimap button, and `/banklord` does nothing? Usually the addon is only switched off:
+
+1. In WoW go to the **character selection** and click **“AddOns”**.
+2. Tick **Banklord**. If it says “out of date”, also tick **“Load out of date AddOns”** at the top.
+3. Log in.
+
+**Why does this happen?** If WoW says “Banklord has been blocked”, please choose **“Ignore”** (button **B** on a controller). **“Disable”** (button **A**) switches Banklord off completely. After a WoW patch Banklord adapts to the new game version by itself while the PC is running; restart WoW once afterwards.
 
 ### How do I report a bug?
 

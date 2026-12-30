@@ -21,6 +21,7 @@ Ideas without a fixed date. Send wishes via **Help & feedback → Suggest an ide
 ## Done
 
 ### 1.12 – Managing accounts (19 Nov 2026)
+- 1.13.1: Banklord keeps working after a WoW patch: the update service adapts the addon to the new game version by itself. New help in the FAQ: “Banklord suddenly disappeared in game”. Addon 0.17.1.
 - 1.13.0: Addon 0.17.0. Withdrawals only count what really arrives in the bags and report a used-up daily limit. Own Banklord dialogs instead of Blizzard’s popups (against “Banklord was blocked”, above all with a controller). “Transfer now” returns by itself after a fight. Blocked actions are attached to bug reports automatically. Fewer chat lines during the automatic scan. WoW Forever: first and last names also for mail, confirmation and coordination between bank managers.
 - 1.12.20: Order mail subject: guild name and order number instead of “Banklord”. Addon 0.16.8.
 - 1.12.19: WoW Forever: guild bank scan now works (there are no realms there). Addon 0.16.7.

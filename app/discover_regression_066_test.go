@@ -117,4 +117,21 @@ func Test066RetailWithSharedDataNotInstallable(t *testing.T) {
 	if st, err := inspectAddon(retail, bundleAddon(t)); err != nil || st.Modified {
 		t.Fatalf("pinned TOC counted as modified: %+v %v", st, err)
 	}
+	// A game patch arrives without a new addon release: the number follows, once.
+	if repinInstalled(retail) {
+		t.Fatal("nothing to change while the version is the same")
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(retail), ".build.info"), []byte("Branch!STRING:0|Version!STRING:0|Product!STRING:0\neu|12.1.7.66000|wow\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !repinInstalled(retail) || repinInstalled(retail) {
+		t.Fatal("patch must be followed exactly once")
+	}
+	toc, _ = os.ReadFile(filepath.Join(retail, "Interface", "AddOns", addonDirectory, "Banklord.toc"))
+	if !strings.Contains(string(toc), "## Interface: 120107") || !strings.Contains(string(toc), "Manage.lua") {
+		t.Fatalf("interface not followed: %s", toc)
+	}
+	if st, err := inspectAddon(retail, bundleAddon(t)); err != nil || st.Modified {
+		t.Fatalf("followed TOC counted as modified: %+v %v", st, err)
+	}
 }

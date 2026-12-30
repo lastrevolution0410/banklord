@@ -159,4 +159,31 @@ func pinInterface(toc, iface string) {
 	_ = os.WriteFile(toc, out, 0644)
 }
 
+// repinInstalled follows a game patch: the number written at installation is then
+// too old and the game would stop loading Banklord until the next addon release.
+// Only the version line of an existing, regular Banklord TOC is touched.
+func repinInstalled(clientPath string) bool {
+	iface := interfaceNumber(clientVersion(clientPath))
+	if iface == "" {
+		return false
+	}
+	dir := filepath.Join(clientPath, "Interface", "AddOns", addonDirectory)
+	toc := filepath.Join(dir, "Banklord.toc")
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		return false
+	}
+	if st, err := os.Lstat(toc); err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	data, err := os.ReadFile(toc)
+	if err != nil || !strings.Contains(string(data), "## Title: Banklord") {
+		return false
+	}
+	want := "## Interface: " + iface
+	if have := tocInterfaceRE.Find(data); have == nil || string(have) == want {
+		return false
+	}
+	return os.WriteFile(toc, tocInterfaceRE.ReplaceAll(data, []byte(want)), 0644) == nil
+}
+
 var tocInterfaceRE = regexp.MustCompile(`(?m)^## Interface:[^\r\n]*`)
