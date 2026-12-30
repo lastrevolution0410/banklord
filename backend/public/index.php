@@ -12,6 +12,7 @@ use Banklord\Feedback;
 use Banklord\WebUpdater;
 use Banklord\GameFlavor;
 use Banklord\BankLedger;
+use Banklord\Wanted;
 use Banklord\Guilds;
 use Banklord\ReleasePublisher;
 use Banklord\UpstreamUpdater;
@@ -33,6 +34,7 @@ require dirname(__DIR__) . '/src/Database.php';
 require dirname(__DIR__) . '/src/Orders.php';
 require dirname(__DIR__) . '/src/OrderRules.php';
 require dirname(__DIR__) . '/src/BankLedger.php';
+require dirname(__DIR__) . '/src/Wanted.php';
 require dirname(__DIR__) . '/src/Guilds.php';
 
 require dirname(__DIR__) . '/src/SavedVariablesParser.php';
@@ -351,9 +353,13 @@ try {
         (new Claims($db))->record($guildId,$actor,$file,$record);
         $feedback=new Feedback($db);
         $fbResults=$feedback->processIngame($guildId,$actor,$file,siteOrigin(),[]);
-        $withFeedback=function(array $st) use ($feedback,$guildId,$actor,$fbResults): array {
+        $wanted=new Wanted($db);
+        $wantedResults=$wanted->processOutbox($guildId,$actor,$file,$record);
+        $withFeedback=function(array $st) use ($feedback,$guildId,$actor,$fbResults,$wanted,$wantedResults): array {
             $st['feedback']=$feedback->stateView($guildId,$actor,siteOrigin());
             $st['feedback_results']=(object)$fbResults;
+            $st['wanted']=$wanted->stateView($guildId,$actor);
+            $st['wanted_results']=(object)$wantedResults;
             return $st;
         };
         // Scans count for every active bank manager, officer or admin, however the
@@ -608,6 +614,19 @@ try {
         if($method==='PUT'){$b=body();if(!is_int($b['quantity']??null))reply(422,['error'=>'INVALID_QUANTITY']);$quantity=$b['quantity'];}
         $preferences->setWishlist($guild,$user,id($wm[1]),$quantity);reply(200,['ok'=>true]);
     }
+    // Wanted board: every active member may ask, take over a share and hand in.
+    if ($method==='GET' && $tail==='wanted') reply(200,['wanted'=>(new Wanted($db))->list($guild,$user)]);
+    if ($method==='POST' && $tail==='wanted') {
+        $b=body();
+        reply(201,['id'=>(new Wanted($db))->create($guild,$user,(string)($b['item']??''),$b['quantity']??null,(string)($b['note']??''),($b['for_bank']??false)===true,is_int($b['item_id']??null)?$b['item_id']:null)]);
+    }
+    if ($method==='POST' && preg_match('~^wanted/([1-9][0-9]{0,17})/(claim|deliver|close)$~D',$tail,$wm)) {
+        $w=new Wanted($db);
+        if ($wm[2]==='claim') {$b=body();$w->claim($guild,$user,id($wm[1]),$b['quantity']??null);}
+        elseif ($wm[2]==='deliver') $w->deliver($guild,$user,id($wm[1]));
+        else $w->close($guild,$user,id($wm[1]));
+        reply(200,['wanted'=>$w->list($guild,$user)]);
+    }
     if ($method==='GET' && $tail==='templates')reply(200,['templates'=>$preferences->templates($guild,$user)]);
     if ($method==='POST' && $tail==='templates') {
         $b=body();$template=$preferences->createTemplate($guild,$user,(string)($b['title']??''),$b['lines']??null);reply(201,['id'=>$template]);
@@ -831,7 +850,7 @@ try {
         reply(200,['reconciliation'=>$result]);
     }
     if ($method==='GET' && $tail==='notifications') {
-        $s=$db->prepare('SELECT id,kind,order_id,created_at,read_at FROM notifications WHERE guild_id=? AND user_id=? ORDER BY id DESC LIMIT 50');
+        $s=$db->prepare('SELECT n.id,n.kind,n.order_id,n.wanted_id,w.name AS wanted_name,n.created_at,n.read_at FROM notifications n LEFT JOIN guild_wanted w ON w.id=n.wanted_id WHERE n.guild_id=? AND n.user_id=? ORDER BY n.id DESC LIMIT 50');
         $s->execute([$guild,$user]);reply(200,['notifications'=>$s->fetchAll()]);
     }
     if ($method==='POST' && preg_match('~^notifications/([1-9][0-9]{0,17})/read$~D',$tail,$nr)) {

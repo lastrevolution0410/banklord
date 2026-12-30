@@ -8,6 +8,7 @@
 2. [Ordering in game](#ordering-in-game)
 3. [Ordering on the website](#ordering-on-the-website)
 4. [What happens after ordering?](#what-happens-after-ordering)
+5. [Wanted: who farms what?](#wanted-who-farms-what)
 5. [Forgot your password?](#forgot-your-password)
 6. [Help & Feedback](#help--feedback)
 7. [In-game commands](#in-game-commands)
@@ -149,6 +150,28 @@ You see news on the website under the **bell** at the top right and in game afte
 
 ---
 
+## Wanted: who farms what?
+
+Need something the **guild bank does not have**? Add a request. You like farming? Here you see what the guild needs.
+
+![“Wanted” page (German screenshot): add a request at the top, the list with “I'll farm this” below](assets/website-gesuche.webp)
+
+**Looking for something**
+
+1. Click **“Wanted”** on the website (in game: the **“Wanted”** tab).
+2. Enter item and quantity. The website also takes a Wowhead link; in game you can **shift-click** the item.
+3. Click **“Add request”**. In game, click **“Transfer now”** afterwards.
+
+**Farming something**
+
+1. Adjust the amount and click **“I'll farm this”**. Others see it and do not collect the same items.
+2. Mail what you farmed or put it into the guild bank.
+3. Click **“Handed in”**. The person who asked gets a notification.
+
+In game the **item tooltip** also tells you when someone needs an item, for example “Wanted: 25 for Aria”. The guild sees changes made in game after your next `/reload`. Requests disappear by themselves after 30 days.
+
+---
+
 ## Forgot your password?
 
 1. Open the website, **“Sign in”** tab.
@@ -202,6 +225,7 @@ All commands start with `/banklord`. The commands are German words; the table li
 | `bestellungen` | Open orders (bank managers only) |
 | `einkauf` | Shopping list for Auctionator/TSM (bank managers only) |
 | `kasse` | Cash book: guild bank gold and latest entries |
+| `wanted` | See and add the guild's requests |
 | `tooltip` | Guild bank count in tooltips on/off |
 | `feedback` (or `help`) | Help & Feedback: report a bug, suggest an idea, request a language |
 | `minimap` | Show or hide the minimap button |

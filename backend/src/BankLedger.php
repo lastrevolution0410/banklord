@@ -136,7 +136,22 @@ final class BankLedger
         $players=array_map(fn($r)=>['player'=>$r['player'],'gold_in'=>(int)$r['gold_in'],'gold_out'=>(int)$r['gold_out'],'items_in'=>(int)$r['items_in'],'items_out'=>(int)$r['items_out']],$s->fetchAll(PDO::FETCH_ASSOC));
         $v=$this->db->prepare('SELECT COALESCE(SUM(physical_qty*unit_price),0) AS value,COUNT(unit_price) AS priced,MAX(price_at) AS price_at FROM guild_stock WHERE guild_id=? AND physical_qty>0');
         $v->execute([$guild]);$val=$v->fetch(PDO::FETCH_ASSOC);
-        return ['money'=>$money?['copper'=>(int)$money['copper'],'observed_at'=>$money['observed_at']]:null,'days'=>$days,'players'=>$players,
+        // What the guild uses most, with a rough "lasts for" from the current stock.
+        $span=max(1,min($days,3650));
+        $t=$this->db->prepare("SELECT l.wow_item_id,MAX(l.item_name) AS name,
+              SUM(CASE WHEN l.action='withdraw' THEN l.quantity ELSE 0 END) AS qty_out,SUM(CASE WHEN l.action='deposit' THEN l.quantity ELSE 0 END) AS qty_in,
+              DATEDIFF(UTC_TIMESTAMP(),(SELECT MIN(f.happened_at) FROM guild_ledger f WHERE f.guild_id=l.guild_id AND f.kind='item')) AS known_days,
+              COALESCE((SELECT SUM(gs.physical_qty) FROM guild_stock gs JOIN items i ON i.id=gs.item_id WHERE gs.guild_id=l.guild_id AND i.wow_item_id=l.wow_item_id),0) AS stock
+            FROM guild_ledger l WHERE l.guild_id=? AND l.kind='item' AND l.wow_item_id IS NOT NULL AND l.happened_at>=UTC_TIMESTAMP()-INTERVAL ? DAY
+            GROUP BY l.guild_id,l.wow_item_id HAVING qty_out>0 ORDER BY qty_out DESC,name LIMIT 15");
+        $t->execute([$guild,$span]);
+        $top=array_map(function($r) use ($span) {
+            $known=max(1,min($span,(int)$r['known_days']+1));$perDay=(int)$r['qty_out']/$known;
+            return ['item_id'=>(int)$r['wow_item_id'],'name'=>(string)$r['name'],'out'=>(int)$r['qty_out'],'in'=>(int)$r['qty_in'],'stock'=>(int)$r['stock'],
+                // Under a week of records there is no honest forecast.
+                'days_left'=>$known>=7?(int)min(3650,floor((int)$r['stock']/$perDay)):null];
+        },$t->fetchAll(PDO::FETCH_ASSOC));
+        return ['top_items'=>$top,'money'=>$money?['copper'=>(int)$money['copper'],'observed_at'=>$money['observed_at']]:null,'days'=>$days,'players'=>$players,
             'stock_value'=>['copper'=>(int)$val['value'],'priced_items'=>(int)$val['priced'],'price_at'=>$val['price_at']]];
     }
 

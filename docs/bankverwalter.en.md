@@ -118,6 +118,16 @@ Only mails Banklord prepared itself count as issued. If you change the subject, 
 
 ---
 
+## Tidying a bank tab
+
+1. Open the guild bank and click the tab you want to tidy.
+2. In Banklord, under **“Orders”**, click **“Tidy tab”**.
+3. Banklord first tells you how much it will move and how long it takes. Confirm with **“Yes”**.
+
+Partial stacks are merged, then everything is sorted by type, quality and name. **Nothing is withdrawn.** A second click stops it, as does switching tabs or closing the bank. Your guild rank needs rights for the tab.
+
+---
+
 ## Several bank managers
 
 Several managers can work at the same time. **An order is never withdrawn or sent twice**, because the addons coordinate on the guild addon channel:
@@ -194,6 +204,12 @@ Under **Members** you invite new members and assign roles.
 - **Urgent orders** are marked **“Urgent”** under Orders; in game they have a red **!** before the number and are listed first.
 
 ![Cash book on the website with gold, bank value and contributions per player](assets/website-kassenbuch.webp)
+
+### What is used most?
+
+In the **cash book**, “Most used” shows what the guild takes out and how long the stock will last. If something is missing, click **“Ask the guild”** under **Restocking**: then the whole guild sees what the bank needs.
+
+![“Most used” with how long the stock lasts (German screenshot)](assets/website-verbrauch.webp)
 
 ## Together with other addons
 

@@ -8,6 +8,7 @@
 2. [Bestellen im Spiel](#bestellen-im-spiel)
 3. [Bestellen auf der Website](#bestellen-auf-der-website)
 4. [Was passiert nach der Bestellung?](#was-passiert-nach-der-bestellung)
+5. [Gesuche: Wer farmt was?](#gesuche-wer-farmt-was)
 5. [Passwort vergessen?](#passwort-vergessen)
 6. [Hilfe & Feedback](#hilfe--feedback)
 7. [Befehle im Spiel](#befehle-im-spiel)
@@ -148,6 +149,28 @@ Neuigkeiten siehst du auf der Website unter der **Glocke** oben rechts und im Sp
 
 ---
 
+## Gesuche: Wer farmt was?
+
+Du brauchst etwas, das **nicht in der Gildenbank liegt**? Trag ein Gesuch ein. Du farmst gern? Hier siehst du, was die Gilde braucht.
+
+![Seite „Gesuche“: oben eintragen, darunter die Liste mit „Ich farme das“](assets/website-gesuche.webp)
+
+**Etwas suchen**
+
+1. Auf der Website auf **„Gesuche“** klicken (im Spiel: Reiter **„Gesuche“**).
+2. Gegenstand und Menge eintragen. Auf der Website geht auch ein Wowhead-Link, im Spiel ein **Umschalt-Klick** auf den Gegenstand.
+3. **„Gesuch eintragen“** klicken. Im Spiel danach **„Jetzt übertragen“**.
+
+**Etwas farmen**
+
+1. Menge anpassen und **„Ich farme das“** klicken. Die anderen sehen das und sammeln nicht doppelt.
+2. Gefarmtes per Post schicken oder in die Gildenbank legen.
+3. **„Abgegeben“** klicken. Wer gesucht hat, bekommt eine Mitteilung.
+
+Im Spiel steht auch **im Tooltip**, wenn jemand einen Gegenstand sucht, zum Beispiel „Gesucht: 25 für Aria“. Änderungen aus dem Spiel sieht die Gilde nach dem nächsten `/reload`. Gesuche verschwinden nach 30 Tagen von selbst.
+
+---
+
 ## Passwort vergessen?
 
 1. Website öffnen, Reiter **„Anmelden“**.
@@ -201,6 +224,7 @@ Alle Befehle beginnen mit `/banklord`:
 | `bestellungen` | Offene Bestellungen (nur Bankverwalter) |
 | `einkauf` | Einkaufsliste für Auctionator/TSM (nur Bankverwalter) |
 | `kasse` | Kassenbuch: Gold der Gildenbank und letzte Einträge |
+| `gesuche` | Gesuche der Gilde ansehen und eintragen |
 | `tooltip` | Gildenbank-Bestand in Tooltips ein/aus |
 | `feedback` | Hilfe & Feedback: Fehler melden, Idee vorschlagen, Sprache anfragen |
 | `minimap` | Minikarten-Knopf ein- oder ausblenden |

@@ -306,6 +306,7 @@ end
 function A:StartScan(mode, auto)
   mode = mode or "all"
   if self.scanRun then return self:Message(A:Tr("Ein Scan läuft bereits. /banklord stop zum Abbrechen.")) end
+  if self.tidy then if auto then return end; return self:Message(A:Tr("Bitte warten, bis das Aufräumen fertig ist.")) end
   if not self.db then return self:Message(A:Tr("Datenbank noch nicht bereit.")) end
   if not self:IsGuildBankOpen() then return self:Message(A:Tr("Bitte zuerst die Gildenbank öffnen. /banklord debug")) end
   local guild = GetGuildInfo and GetGuildInfo("player")

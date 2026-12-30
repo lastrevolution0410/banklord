@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const companionVersion = "0.15.0"
+const companionVersion = "0.16.0"
 
 type controller struct {
 	mu           sync.Mutex

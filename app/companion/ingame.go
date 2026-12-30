@@ -105,7 +105,31 @@ type guildRef struct {
 	Name  string `json:"name"`
 	Realm string `json:"realm"`
 }
+// wantedRow is one request of the guild's wanted board.
+type wantedRow struct {
+	Guild       guildRef `json:"-"`
+	ID          int64    `json:"id"`
+	ItemID      int64    `json:"item_id"`
+	Name        string   `json:"name"`
+	Quantity    int64    `json:"quantity"`
+	Note        string   `json:"note"`
+	ForBank     bool     `json:"for_bank"`
+	Status      string   `json:"status"`
+	CreatedAt   int64    `json:"created_at"`
+	Requester   string   `json:"requester"`
+	Recipient   string   `json:"recipient"`
+	InBank      int64    `json:"in_bank"`
+	Claimed     int64    `json:"claimed"`
+	Delivered   int64    `json:"delivered"`
+	MyClaim     int64    `json:"my_claim"`
+	MyDelivered int64    `json:"my_delivered"`
+	Own         bool     `json:"own"`
+	CanClose    bool     `json:"can_close"`
+	Farmers     string   `json:"farmers"`
+}
 type ingameState struct {
+	Wanted        []wantedRow             `json:"wanted"`
+	WantedResults map[string]manageResult `json:"wanted_results"`
 	GeneratedAt   int64                   `json:"generated_at"`
 	Guild         guildRef                `json:"guild"`
 	Orders        []ingameOrder           `json:"orders"`
@@ -133,6 +157,7 @@ type stateConnection struct {
 	Manager bool // bank manager, officer or admin in this guild (the addon's manager tools)
 }
 
+var wantedKeyPattern = regexp.MustCompile(`^wa-[0-9]{6,12}-[a-z0-9]{6}$`)
 var manageKeyPattern = regexp.MustCompile(`^ma-[0-9]{6,12}-[a-z0-9]{6}$`)
 
 // feedbackKeyPattern matches the addon's help & feedback outbox keys.
@@ -366,6 +391,29 @@ func renderState(st ingameState) string {
 		}
 		b.WriteString("  },\n")
 	}
+	// Always present, so the addon knows this Companion supports the board.
+	b.WriteString("  wanted = {\n")
+	for i, w := range st.Wanted {
+		if i >= 160 {
+			break
+		}
+		fmt.Fprintf(&b, "    { id = %d, itemId = %d, name = %s, quantity = %d, note = %s, bank = %t, status = %s, createdAt = %d, requester = %s, recipient = %s, inBank = %d, claimed = %d, delivered = %d, myClaim = %d, myDelivered = %d, own = %t, canClose = %t, farmers = %s,%s },\n",
+			w.ID, w.ItemID, luaString(clip(w.Name, 120)), w.Quantity, luaString(clip(w.Note, 200)), w.ForBank, luaString(word(w.Status)), w.CreatedAt,
+			luaString(clip(w.Requester, 60)), luaString(clip(w.Recipient, 80)), w.InBank, w.Claimed, w.Delivered, w.MyClaim, w.MyDelivered, w.Own, w.CanClose, luaString(clip(w.Farmers, 120)), guildFields(w.Guild))
+	}
+	b.WriteString("  },\n  wantedResults = {\n")
+	keys = keys[:0]
+	for k := range st.WantedResults {
+		if wantedKeyPattern.MatchString(k) {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		r := st.WantedResults[k]
+		fmt.Fprintf(&b, "    [%s] = { status = %s, error = %s },\n", luaString(k), luaString(word(r.Status)), luaString(word(r.Error)))
+	}
+	b.WriteString("  },\n")
 	if len(st.Feedback) > 0 {
 		b.WriteString("  feedback = {\n")
 		for i, f := range st.Feedback {
@@ -467,6 +515,16 @@ func mergeStates(states []ingameState) ingameState {
 			r := *st.Rules
 			r.Guild = st.Guild
 			out.RulesList = append(out.RulesList, r)
+		}
+		for _, w := range st.Wanted {
+			w.Guild = st.Guild
+			out.Wanted = append(out.Wanted, w)
+		}
+		for k, v := range st.WantedResults {
+			if out.WantedResults == nil {
+				out.WantedResults = map[string]manageResult{}
+			}
+			out.WantedResults[k] = v
 		}
 		for _, r := range st.Restock {
 			r.Guild = st.Guild

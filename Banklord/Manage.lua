@@ -752,6 +752,7 @@ function A:WithdrawOrders(orders,partial)
 end
 
 function A:StartWithdraw(orders,partial)
+  if self.tidy then return self:Message(A:Tr('Bitte warten, bis das Aufräumen fertig ist.')) end
   if not self:IsGuildBankOpen() then return self:Message(A:Tr('Entnahme abgebrochen: Gildenbank geschlossen.')) end
   local queue={}
   for _,o in ipairs(orders) do
@@ -1373,4 +1374,130 @@ function A:ReceiveJoinMessage(prefix,payload,channel,sender)
     end
     accept(true)
   end
+end
+
+-- Tidying one guild bank tab --------------------------------------------------
+-- Merges partial stacks, then sorts by type, quality and name. Every step is
+-- chosen from what the bank really shows and checked before the next one, so an
+-- interruption at any point leaves nothing lost. Only within the open tab.
+local function tidyRead(tab)
+  local slots,locked={},false
+  for slot=1,bankSlotsPerTab() do
+    local link=GetGuildBankItemLink(tab,slot)
+    if link then
+      local _,count,isLocked=GetGuildBankItemInfo(tab,slot)
+      if isLocked then locked=true end
+      local key=link:match('|H(item:[^|]+)|h') or link
+      local name,_,quality,level,_,class,subclass,max=nil,nil,nil,nil,nil,nil,nil,nil
+      if type(GetItemInfo)=='function' then name,_,quality,level,_,class,subclass,max=GetItemInfo(link) end
+      slots[slot]={key=key,id=tonumber(link:match('item:(%d+)')) or 0,count=tonumber(count) or 1,max=tonumber(max) or 0,
+        name=name or link:match('|h%[([^%]]+)%]') or key,class=class or '',subclass=subclass or '',quality=tonumber(quality) or 0,level=tonumber(level) or 0}
+    end
+  end
+  return slots,locked
+end
+local function tidyBefore(a,b)
+  if a.class~=b.class then return a.class<b.class end
+  if a.subclass~=b.subclass then return a.subclass<b.subclass end
+  if a.quality~=b.quality then return a.quality>b.quality end
+  if a.level~=b.level then return a.level>b.level end
+  if a.name~=b.name then return a.name<b.name end
+  if a.key~=b.key then return a.key<b.key end
+  return a.count>b.count
+end
+local function same(a,b) return (a and a.key)==(b and b.key) and (a and a.count)==(b and b.count) end
+-- The next single step for this content, or nil when the tab is tidy.
+local function tidyNext(slots,size)
+  local open={}
+  for slot=1,size do
+    local s=slots[slot]
+    if s and s.max>1 and s.count<s.max then
+      local first=open[s.key]
+      if first then return {from=slot,to=first,n=math.min(s.count,s.max-slots[first].count),merge=true} end
+      open[s.key]=slot
+    end
+  end
+  local want={}
+  for slot=1,size do if slots[slot] then want[#want+1]=slots[slot] end end
+  table.sort(want,tidyBefore)
+  for slot=1,#want do
+    if not same(slots[slot],want[slot]) then
+      for from=slot+1,size do if same(slots[from],want[slot]) then return {from=from,to=slot,n=slots[from].count} end end
+    end
+  end
+end
+local function tidyApply(slots,m)
+  local a,b=slots[m.from],slots[m.to]
+  local out={};for k,v in pairs(slots) do out[k]=v end
+  local function with(s,count) local c={};for k,v in pairs(s) do c[k]=v end;c.count=count;return c end
+  if m.merge then
+    out[m.to]=with(b,b.count+m.n);out[m.from]=a.count>m.n and with(a,a.count-m.n) or nil
+  else out[m.to],out[m.from]=a,b end
+  return out
+end
+function A:PlanTidy(tab)
+  local slots=tidyRead(tab);local size=bankSlotsPerTab();local merges,moves=0,0
+  while merges+moves<400 do
+    local m=tidyNext(slots,size);if not m then break end
+    if m.merge then merges=merges+1 else moves=moves+1 end
+    slots=tidyApply(slots,m)
+  end
+  return merges,moves
+end
+
+function A:StopTidy(text)
+  if not self.tidy then return end
+  self.tidy=nil
+  if ClearCursor then ClearCursor() end
+  if text then self:Message(text) end
+  if self.RefreshUI then self:RefreshUI() end
+end
+function A:StartTidy()
+  if self.tidy then return self:StopTidy(A:Tr('Aufräumen angehalten.')) end
+  if not self:IsBankManager() then return self:Message(A:Tr('Nur für Bankverwalter.')) end
+  if not self:IsGuildBankOpen() or not PickupGuildBankItem or not (C_Timer and C_Timer.After) then return self:Message(A:Tr('Bitte zuerst die Gildenbank öffnen.')) end
+  if self.scanRun or self.withdraw then return self:Message(A:Tr('Bitte warten, bis Scan oder Entnahme fertig ist.')) end
+  if GetCursorInfo and GetCursorInfo() then return self:Message(A:Tr('Bitte zuerst den Gegenstand am Mauszeiger ablegen.')) end
+  local tab=GetCurrentGuildBankTab and GetCurrentGuildBankTab() or 0
+  local tabs=GetNumGuildBankTabs and GetNumGuildBankTabs() or 0
+  if tab<1 or tab>tabs then return self:Message(A:Tr('Bitte ein gültiges Bankfach auswählen.')) end
+  local merges,moves=self:PlanTidy(tab)
+  if merges+moves==0 then return self:Message(A:Tr('Fach %d ist schon aufgeräumt.'):format(tab)) end
+  self:Confirm(A:Tr('Fach %d aufräumen?\n\n%d Stapel zusammenlegen, %d Gegenstände umsortieren.\nDauert etwa %d Sekunden. Es wird nichts entnommen.'):format(tab,merges,moves,math.ceil((merges+moves)*1.2)),function()
+    if A.tidy or A.scanRun or A.withdraw or not A:IsGuildBankOpen() then return end
+    A.tidy={tab=tab,left=(merges+moves)*2+10,done=0,total=merges+moves}
+    A:TidyStep()
+    if A.RefreshUI then A:RefreshUI() end
+  end)
+end
+function A:TidyStep()
+  local t=self.tidy
+  if not t then return end
+  local function again(s) C_Timer.After(s,function() if A.tidy==t then A:TidyStep() end end) end
+  if not self:IsGuildBankOpen() then return self:StopTidy(A:Tr('Aufräumen angehalten: Gildenbank geschlossen.')) end
+  if GetCurrentGuildBankTab()~=t.tab then return self:StopTidy(A:Tr('Aufräumen angehalten: Du hast das Bankfach gewechselt.')) end
+  local slots,locked=tidyRead(t.tab)
+  if t.expect then
+    -- Wait until the bank shows the result of the last step.
+    if locked or not (same(slots[t.move.from],t.expect[t.move.from]) and same(slots[t.move.to],t.expect[t.move.to])) then
+      t.tries=t.tries+1
+      if t.tries<=20 then return again(.3) end
+      return self:StopTidy(A:Tr('Aufräumen angehalten: WoW hat das Verschieben nicht ausgeführt. Meist fehlt deinem Gildenrang das Recht für dieses Fach.'))
+    end
+    t.done=t.done+1;t.expect=nil
+  elseif locked then
+    t.tries=(t.tries or 0)+1
+    if t.tries>20 then return self:StopTidy(A:Tr('Aufräumen angehalten: Ein Gegenstand ist gesperrt.')) end
+    return again(.3)
+  end
+  if GetCursorInfo and GetCursorInfo() then return self:StopTidy(A:Tr('Aufräumen angehalten: Es hängt ein Gegenstand am Mauszeiger.')) end
+  local m=tidyNext(slots,bankSlotsPerTab())
+  if not m then return self:StopTidy(A:Tr('Fach %d ist aufgeräumt.'):format(t.tab)) end
+  t.left=t.left-1
+  if t.left<0 then return self:StopTidy(A:Tr('Aufräumen angehalten: Jemand anderes ändert gerade dieses Fach.')) end
+  t.move,t.expect,t.tries=m,tidyApply(slots,m),0
+  if m.merge and m.n<slots[m.from].count then SplitGuildBankItem(t.tab,m.from,m.n) else PickupGuildBankItem(t.tab,m.from) end
+  PickupGuildBankItem(t.tab,m.to)
+  if self.RefreshUI then self:RefreshUI() end
+  again(.5)
 end

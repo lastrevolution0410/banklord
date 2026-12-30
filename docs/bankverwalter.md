@@ -116,6 +116,16 @@ Nur Briefe, die Banklord selbst vorbereitet hat, zählen als Ausgabe. Änderst d
 
 ---
 
+## Bankfach aufräumen
+
+1. Gildenbank öffnen und das Fach anklicken, das du aufräumen willst.
+2. In Banklord unter **„Aufträge“** auf **„Fach aufräumen“** klicken.
+3. Banklord sagt vorher, wie viel es verschiebt und wie lange es dauert. Mit **„Ja“** bestätigen.
+
+Halbe Stapel werden zusammengelegt, danach wird nach Art, Seltenheit und Name sortiert. Es wird **nichts entnommen**. Ein zweiter Klick hält an, ebenso Fachwechsel oder Schließen der Bank. Dein Gildenrang braucht Rechte für das Fach.
+
+---
+
 ## Mehrere Bankverwalter
 
 Mehrere Verwalter können gleichzeitig arbeiten. **Eine Bestellung wird nie doppelt entnommen oder verschickt**, weil sich die Addons im Gilden-Addon-Kanal absprechen:
@@ -192,6 +202,12 @@ Unter **Mitglieder** lädst du neue Mitglieder ein und vergibst Rollen.
 - **Dringende Bestellungen** sind in Aufträgen mit **„Dringend“** markiert, im Spiel mit einem roten **!** vor der Nummer und stehen oben.
 
 ![Kassenbuch auf der Website mit Goldstand, Bankwert und Beiträgen pro Spieler](assets/website-kassenbuch.webp)
+
+### Was wird am meisten gebraucht?
+
+Im **Kassenbuch** zeigt „Am meisten gebraucht“, was die Gilde entnimmt und wie lange der Vorrat noch reicht. Fehlt etwas, klicke unter **Nachkauf** auf **„Als Gesuch“**: Dann sieht die ganze Gilde, was die Bank braucht.
+
+![„Am meisten gebraucht“ mit der Angabe, wie lange der Vorrat reicht](assets/website-verbrauch.webp)
 
 ## Zusammen mit anderen Addons
 

@@ -381,8 +381,8 @@ local function updateWindowBackdrop()
 end
 
 -- Members see four tabs; bank managers also get "Aufträge" (laid out in RefreshUI).
-local tabDefs={{'items','Gegenstände'},{'cart','Warenkorb'},{'bank','Aufträge'},{'feedback','Hilfe & Feedback'},{'advanced','Einstellungen'}}
-local TAB_W=188
+local tabDefs={{'items','Gegenstände'},{'cart','Warenkorb'},{'wanted','Gesuche'},{'bank','Aufträge'},{'feedback','Hilfe & Feedback'},{'advanced','Einstellungen'}}
+local TAB_W=155
 for i,t in ipairs(tabDefs) do
   local key,caption=t[1],t[2]
   local b=push(window,caption,18+(i-1)*(TAB_W+12),-72,TAB_W,29,function()
@@ -517,7 +517,7 @@ local search=entry(catalog,280,-40,256,90)
 local reset=push(catalog,'X',547,-40,32,24,function()search:SetText('');activeCategory='all';A:RefreshUI()end)
 local sortMode='name'
 local sortButton=push(catalog,'Name',589,-40,130,24,function()
-  sortMode=sortMode=='name' and 'stock' or 'name';A:RefreshUI()
+  sortMode=({name='stock',stock='quality',quality='level'})[sortMode] or 'name';A:RefreshUI()
 end)
 text(catalog,'GameFontHighlightSmall',225,-82,340,'Gegenstand',COLORS.gold)
 text(catalog,'GameFontHighlightSmall',640,-82,74,'Bestand',COLORS.gold)
@@ -834,19 +834,137 @@ for i=1,ob.size do
   ob.rows[i]=r
 end
 ob.empty=text(bank,'GameFontHighlight',26,-110,940,'',COLORS.muted)
-ob.all=push(bank,'Alle entnehmen',22,-414,200,30,function()
+ob.all=push(bank,'Alle entnehmen',22,-414,150,30,function()
   if A.mailOpen then A.manageMode='mail' elseif A:IsGuildBankOpen() then A.manageMode='bank' else return end
   A:ManageAll();A:RefreshUI()
 end)
-ob.scan=push(bank,'Bank neu scannen',232,-414,200,30,function()
+ob.scan=push(bank,'Bank neu scannen',178,-414,150,30,function()
   if A.scanRun then A:AbortScan('Manuell abgebrochen') else A:StartScan('all') end
   A:RefreshUI()
 end)
-push(bank,'Einkaufsliste',442,-414,112,30,function() A:ShowShoppingList() end)
-push(bank,'Protokoll',560,-414,112,30,function() A:ShowBankLog() end)
-ob.pager=text(bank,'GameFontNormalSmall',680,-422,106,'',COLORS.muted)
-push(bank,'Zurück',792,-414,90,30,function() ob.offset=math.max(0,ob.offset-ob.size);A:RefreshUI() end)
-push(bank,'Weiter',890,-414,90,30,function() ob.offset=ob.offset+ob.size;A:RefreshUI() end)
+push(bank,'Einkaufsliste',334,-414,112,30,function() A:ShowShoppingList() end)
+push(bank,'Protokoll',452,-414,100,30,function() A:ShowBankLog() end)
+ob.tidy=push(bank,'Fach aufräumen',558,-414,136,30,function() A:StartTidy();A:RefreshUI() end)
+ob.pager=text(bank,'GameFontNormalSmall',702,-422,126,'',COLORS.muted)
+push(bank,'Zurück',834,-414,72,30,function() ob.offset=math.max(0,ob.offset-ob.size);A:RefreshUI() end)
+push(bank,'Weiter',910,-414,72,30,function() ob.offset=ob.offset+ob.size;A:RefreshUI() end)
+-- Wanted board: ask for items, take over a share, hand it in.
+do
+  local wp=panels.wanted
+  local W={offset=0,size=7,rows={}}
+  panelSurface(wp,0,0,1004,469)
+  text(wp,'GameFontNormalLarge',22,-14,300,'Gesuche',COLORS.gold)
+  text(wp,'GameFontHighlightSmall',150,-19,830,'Du brauchst etwas, das nicht in der Bank liegt? Trag es ein – wer Zeit hat, farmt es für dich.',COLORS.muted)
+  text(wp,'GameFontNormalSmall',24,-45,300,'Ich suche (Name oder Umschalt-Klick auf einen Gegenstand)',COLORS.gold)
+  text(wp,'GameFontNormalSmall',384,-45,70,'Menge',COLORS.gold)
+  text(wp,'GameFontNormalSmall',464,-45,200,'Notiz (optional)',COLORS.gold)
+  local name=entry(wp,28,-61,336,120)
+  local amount=entry(wp,388,-61,56,6);amount:SetText('1')
+  local note=entry(wp,468,-61,320,200)
+  local function take(link)
+    local id=type(link)=='string' and tonumber(link:match('item:(%d+)'))
+    if not id then return end
+    name:SetText(link:match('|h%[([^%]]+)%]') or (GetItemInfo and GetItemInfo(id)) or tostring(id));W.itemId,W.itemName=id,name:GetText()
+  end
+  W.take=take
+  local function linked(link) if wp:IsVisible() and name.HasFocus and name:HasFocus() then take(link) end end
+  if type(hooksecurefunc)=='function' then
+    if type(ChatFrameUtil)=='table' and ChatFrameUtil.InsertLink then pcall(hooksecurefunc,ChatFrameUtil,'InsertLink',linked)
+    elseif ChatEdit_InsertLink then pcall(hooksecurefunc,'ChatEdit_InsertLink',linked) end
+  end
+  local function dropped() if GetCursorInfo then local kind,_,link=GetCursorInfo();if kind=='item' then take(link);if ClearCursor then ClearCursor() end end end end
+  name:SetScript('OnReceiveDrag',dropped);name:SetScript('OnMouseDown',dropped)
+  local function submit()
+    local label=name:GetText() or ''
+    local id=W.itemName==label and W.itemId or nil
+    if not id and GetItemInfo and #label>1 then local _,link=GetItemInfo(label);id=type(link)=='string' and tonumber(link:match('item:(%d+)')) or nil end
+    if A:CreateWanted(label,amount:GetText(),note:GetText(),id) then
+      name:SetText('');amount:SetText('1');note:SetText('');W.itemId,W.itemName=nil,nil
+      for _,e in ipairs({name,amount,note}) do e:ClearFocus() end
+      A:RefreshUI()
+    end
+  end
+  for _,e in ipairs({name,amount,note}) do e:SetScript('OnEnterPressed',submit) end
+  push(wp,'Eintragen',806,-58,174,30,submit)
+  backdrop(wp,22,-97,958,1,.59,.47,.23,.8)
+  for i=1,W.size do
+    local r=CreateFrame('Frame',nil,wp)
+    r:SetPoint('TOPLEFT',wp,'TOPLEFT',22,-102-(i-1)*43);r:SetSize(958,41)
+    r.bg=backdrop(r,0,0,958,41,i%2==0 and .092 or .12,i%2==0 and .087 or .108,i%2==0 and .08 or .095,.85)
+    r.icon=r:CreateTexture(nil,'ARTWORK');r.icon:SetPoint('LEFT',r,'LEFT',6,0);r.icon:SetSize(29,29)
+    r.title=text(r,'GameFontHighlight',44,-5,330,'',COLORS.bright)
+    r.sub=text(r,'GameFontHighlightSmall',44,-23,330,'',COLORS.muted)
+    r.state=text(r,'GameFontHighlightSmall',384,-6,270,'',COLORS.bright)
+    r.who=text(r,'GameFontHighlightSmall',384,-23,270,'',COLORS.muted)
+    r.amount=entry(r,668,-9,50,6)
+    r.main=push(r,'Ich farme das',726,-6,118,28,function()
+      local w=r.w;if not w then return end
+      if w.myClaim>w.myDelivered then A:DeliverWanted(w) else A:ClaimWanted(w,r.amount:GetText()) end
+    end)
+    r.other=push(r,'Erledigt',848,-6,104,28,function()
+      local w=r.w;if not w then return end
+      if w.myClaim>w.myDelivered then A:DropWanted(w)
+      else A:Confirm(A:Tr('Gesuch schließen?\n\n%d× %s'):format(w.quantity,w.name),function() A:CloseWanted(w) end) end
+    end)
+    r:EnableMouse(true)
+    r:SetScript('OnEnter',function(self)
+      local w=self.w;if not w or not GameTooltip then return end
+      GameTooltip:SetOwner(self,'ANCHOR_CURSOR')
+      GameTooltip:AddLine(('%d× %s'):format(w.quantity,w.name),1,.84,.46)
+      if (w.note or '')~='' then GameTooltip:AddLine(w.note,1,1,1,true) end
+      if (w.farmers or '')~='' then GameTooltip:AddLine(A:Tr('Es farmen: %s'):format(w.farmers),.87,.84,.78,true) end
+      if w.inBank>0 then GameTooltip:AddLine(A:Tr('%d liegen in der Gildenbank und können bestellt werden.'):format(w.inBank),.37,.91,.54,true) end
+      if w.myClaim>w.myDelivered then
+        GameTooltip:AddLine((w.recipient or '')~='' and A:Tr('Per Post an %s schicken oder in die Gildenbank legen, dann „Abgegeben“.'):format((w.recipient:gsub('%-Forever$','')))
+          or A:Tr('In die Gildenbank legen, dann „Abgegeben“.'),.97,.74,.27,true)
+      end
+      GameTooltip:Show()
+    end)
+    r:SetScript('OnLeave',function() if GameTooltip then GameTooltip:Hide() end end)
+    W.rows[i]=r
+  end
+  W.empty=text(wp,'GameFontHighlight',30,-120,930,'',COLORS.muted)
+  W.hint=text(wp,'GameFontHighlightSmall',24,-424,640,'Neue Gesuche und Zusagen überträgt der Companion nach /reload.',COLORS.muted)
+  W.pager=text(wp,'GameFontNormalSmall',672,-424,120,'',COLORS.muted)
+  local function page(d) W.offset=W.offset+d*W.size;A:RefreshUI() end
+  push(wp,'Zurück',796,-414,90,30,function() page(-1) end)
+  push(wp,'Weiter',890,-414,90,30,function() page(1) end)
+  wp:EnableMouseWheel(true);wp:SetScript('OnMouseWheel',function(_,d) page(d>0 and -1 or 1) end)
+  A._wantedPanel=W
+  A._refreshWantedPanel=function()
+    local list=A:WantedList()
+    W.offset=math.max(0,math.min(W.offset,math.max(0,#list-1)));W.offset=W.offset-W.offset%W.size
+    for i,r in ipairs(W.rows) do
+      local w=list[W.offset+i];r.w=w
+      if not w then r:Hide()
+      else
+        local free=w.quantity-w.claimed
+        local mine=w.myClaim>w.myDelivered
+        r.icon:SetTexture(w.itemId>0 and itemIcon(w.itemId) or 'Interface\\Icons\\INV_Misc_QuestionMark')
+        fitText(r.title,('%d× %s'):format(w.quantity,w.name),328,60)
+        fitText(r.sub,(w.bank and A:Tr('Für die Gildenbank') or w.own and A:Tr('Dein Gesuch') or A:Tr('Für %s'):format(tostring(w.requester or '?')))..((w.note or '')~='' and ' · '..w.note or ''),328,70)
+        local state,color=A:Tr('Noch %d zu farmen'):format(math.max(0,free)),COLORS.warn
+        if w.status=='done' then state,color=A:Tr('Erfüllt'),COLORS.green
+        elseif mine then state,color=A:Tr('Du farmst %d'):format(w.myClaim-w.myDelivered),COLORS.green
+        elseif free<=0 then state,color=A:Tr('Vergeben'),COLORS.muted end
+        if w.pending then state=state..' · '..A:Tr('wartet auf /reload') end
+        fitText(r.state,state,268,60);r.state:SetTextColor(rgb(color))
+        fitText(r.who,A:Tr('%d von %d abgegeben'):format(w.delivered,w.quantity)..((w.farmers or '')~='' and ' · '..w.farmers or ''),268,70)
+        local open=w.status=='open' and w.id~=nil
+        local canFarm=open and not mine and free>0 and (not w.own or w.bank)
+        local id=tostring(w.id)..':'..free
+        if r.shownFor~=id then r.shownFor=id;r.amount:SetText(tostring(math.max(1,free))) end
+        if canFarm then r.amount:Show() else r.amount:Hide() end
+        if canFarm or open and mine then fitText(r.main.caption,mine and A:Tr('Abgegeben') or A:Tr('Ich farme das'),99);r.main:Show() else r.main:Hide() end
+        if open and (mine or w.canClose) then fitText(r.other.caption,mine and A:Tr('Doch nicht') or w.own and A:Tr('Erledigt') or A:Tr('Schließen'),85);r.other:Show() else r.other:Hide() end
+        r:Show()
+      end
+    end
+    W.empty:SetText(#list>0 and '' or A:WantedReady() and A:Tr('Gerade sucht niemand etwas. Trag oben ein, was du brauchst.')
+      or A:Tr('Noch keine Gesuche geladen. Dafür muss der Companion laufen und mit eurer Website verbunden sein; danach einmal /reload.'))
+    W.pager:SetText(#list>W.size and A:Tr('Seite %d/%d'):format(W.offset/W.size+1,math.ceil(#list/W.size)) or '')
+  end
+end
 function A:RefreshOrdersTab() if window:IsShown() and active=='bank' then self:RefreshUI() end end
 
 -- Help & feedback: three clear choices, one short form, the own reports beside it.
@@ -1045,12 +1163,16 @@ function A:RefreshUI()
     end
     table.sort(filtered,function(a,b)
       if sortMode=='stock' and a.count~=b.count then return a.count>b.count end
+      if sortMode~='name' and sortMode~='stock' then
+        local x,y=tonumber(a[sortMode]) or 0,tonumber(b[sortMode]) or 0
+        if x~=y then return x>y end
+      end
       local an=a.name:lower();local bn=b.name:lower()
       if an==bn then return tostring(a.key)<tostring(b.key)end
       return an<bn
     end)
     itemOffset=math.max(0,math.min(itemOffset,math.max(0,#filtered-ROWS)))
-    sortButton.caption:SetText(sortMode=='stock' and A:Tr('Bestand') or A:Tr('Name'))
+    sortButton.caption:SetText(A:Tr(({stock='Bestand',quality='Seltenheit',level='Stufe'})[sortMode] or 'Name'))
     pager:SetText(#filtered==0 and A:Tr('Keine Treffer') or
       A:Tr('Treffer %d–%d von %d'):format(itemOffset+1,math.min(#filtered,itemOffset+ROWS),#filtered))
     for i,r in ipairs(results) do
@@ -1153,12 +1275,16 @@ function A:RefreshUI()
     local live=self:LiveNewOrders()
     ob.empty:SetText(#orders==0 and (A:Tr('Keine offenen Bestellungen.')..
       (live>0 and '\n\n'..A:Tr('%d neue Bestellung(en) im Spiel – sichtbar nach /reload.'):format(live) or '')) or '')
-    fitText(ob.all.caption,self.mailOpen and A:Tr('Alle versenden') or A:Tr('Alle entnehmen'),181)
+    fitText(ob.all.caption,self.mailOpen and A:Tr('Alle versenden') or A:Tr('Alle entnehmen'),131)
     ob.all:SetEnabled(#orders>0 and (self.mailOpen or bankOpen) and true or false)
-    fitText(ob.scan.caption,self.scanRun and A:Tr('Scan abbrechen') or A:Tr('Bank neu scannen'),181)
+    fitText(ob.scan.caption,self.scanRun and A:Tr('Scan abbrechen') or A:Tr('Bank neu scannen'),131)
+    fitText(ob.tidy.caption,self.tidy and A:Tr('Anhalten (%d/%d)'):format(self.tidy.done,self.tidy.total) or A:Tr('Fach aufräumen'),117)
+    ob.tidy:SetEnabled(bankOpen and not self.scanRun and not self.withdraw and true or false)
     ob.scan:SetEnabled(bankOpen and true or false)
     local pages=math.max(1,math.ceil(#orders/ob.size))
     ob.pager:SetText(#orders>0 and (#orders==1 and A:Tr('1 Auftrag · Seite %d/%d'):format(ob.offset/ob.size+1,pages) or A:Tr('%d Aufträge · Seite %d/%d'):format(#orders,ob.offset/ob.size+1,pages)) or '')
+  elseif active=='wanted' then
+    A._refreshWantedPanel()
   elseif active=='feedback' then
     refreshFeedback()
   elseif active=='advanced' then

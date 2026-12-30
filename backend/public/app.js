@@ -54,13 +54,14 @@ function setTab(tab){
   if(tab==='ledger')loadLedger().catch(e=>notice(e.message,true));
   if(tab==='updates'){loadReleases().catch(e=>notice(e.message,true));loadGameVersion().catch(e=>notice(e.message,true));loadDiscord().catch(e=>notice(e.message,true));}
   state.tab=tab;
-  for(const name of ['inventory','cart','orders','notifications','admin','sync','favorites','account','help','members','activity','procurement','ledger','updates','operator'])$('view'+name[0].toUpperCase()+name.slice(1)).classList.toggle('hidden',tab!==name);
+  for(const name of ['inventory','cart','orders','wanted','notifications','admin','sync','favorites','account','help','members','activity','procurement','ledger','updates','operator'])$('view'+name[0].toUpperCase()+name.slice(1)).classList.toggle('hidden',tab!==name);
   document.querySelectorAll('.tabs [data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
   const inMore=document.querySelector(`#moreMenu [data-tab="${tab}"]`);$('moreBtn').classList.toggle('active',!!inMore);$('moreLabel').textContent=inMore?inMore.textContent.replace(/^\S+\s/,''):(window.BLLang?.text||String)('Mehr');closeMore();
   if(tab==='cart')renderCart();
   if(tab==='orders'||tab==='admin'||tab==='inventory')loadOrders().catch(e=>notice(e.message,true));
   if(tab==='sync'){loadImports().catch(e=>notice(e.message,true));loadTokens().catch(e=>notice(e.message,true));loadScanAutomation().catch(e=>notice(e.message,true));loadPeerDrafts().catch(e=>notice(e.message,true));}
   if(tab==='notifications')loadNotifications().catch(e=>notice(e.message,true));
+  if(tab==='wanted')loadWanted().catch(e=>notice(e.message,true));
   if(tab==='favorites')loadPersonal().catch(e=>notice(e.message,true));
   if(tab==='account'){loadCharacters().catch(e=>notice(e.message,true));loadOrderTokens().catch(e=>notice(e.message,true));}
   if(tab==='help')loadFeedback().catch(e=>notice(e.message,true));
@@ -132,7 +133,7 @@ function switchGuild(){state.bankSummary=null;
   document.title=(window.BLLang?.text||String)('Gildenbank – '+state.guild.name+' – Banklord');
   $('guildSub').textContent=`${state.guild.realm} · ${game()[0]} · ${roleText(state.guild.role)}`;$('userBadge').textContent='';$('guildSelector').classList.toggle('hidden',state.guilds.length<2&&!state.operator);$('guildSelector').value=String(state.guild.id);renderNewGuildLimit();$('bellBtn').classList.remove('hidden');
   $('adminNavGroup').classList.toggle('hidden',!administrator());$('adminTab').classList.toggle('hidden',!administrator());$('syncTab').classList.toggle('hidden',!manager());$('membersTab').classList.toggle('hidden',state.guild.role!=='admin');$('activityTab').classList.toggle('hidden',!administrator());$('procurementTab').classList.toggle('hidden',!manager());$('ledgerTab').classList.toggle('hidden',!administrator());$('updatesTab').classList.toggle('hidden',state.guild.role!=='admin');$('operatorNavGroup').classList.toggle('hidden',!state.operator);
-  state.itemPage=1;setTab('inventory');loadPersonal().catch(()=>{});loadBankSummary();loadItems().catch(e=>notice('Bestand: '+e.message,true));loadNotifications().catch(()=>{});
+  state.itemPage=1;setTab('inventory');loadPersonal().catch(()=>{});loadBankSummary();loadItems().catch(e=>notice('Bestand: '+e.message,true));loadNotifications().catch(()=>{});loadWanted().catch(()=>{});
 }
 async function initialize(){
   if(location.protocol!=='https:'&&!['localhost','127.0.0.1'].includes(location.hostname))throw Error('HTTPS_REQUIRED');
@@ -649,9 +650,9 @@ async function loadNotifications(){
   const unread=response.notifications.filter(x=>!x.read_at);
   $('notificationCount').textContent=String(unread.length);
   if(!response.notifications.length)root.append(el('p','muted','Noch keine Mitteilungen.'));
-  const labels={'order.submitted':'Neue Bestellung eingereicht','order.decided':'Deine Bestellung wurde bearbeitet','order.fulfilled':'Gegenstände wurden als ausgegeben gebucht','order.cancelled':'Bestellung storniert'};
+  const labels={'order.submitted':'Neue Bestellung eingereicht','order.decided':'Deine Bestellung wurde bearbeitet','order.fulfilled':'Gegenstände wurden als ausgegeben gebucht','order.cancelled':'Bestellung storniert','wanted.claimed':'Jemand farmt für dein Gesuch','wanted.delivered':'Ein Teil deines Gesuchs wurde abgegeben','wanted.done':'Dein Gesuch ist erfüllt'};
   for(const n of response.notifications){
-    const card=el('article','order-card');card.append(add(el('div'),el('strong','',labels[n.kind]||n.kind),el('div','muted',`Auftrag #${n.order_id} · ${when(n.created_at)}${n.read_at?' · gelesen':''}`)));
+    const card=el('article','order-card');card.append(add(el('div'),el('strong','',labels[n.kind]||n.kind),el('div','muted',n.wanted_id?`${n.wanted_name} · ${when(n.created_at)}${n.read_at?' · gelesen':''}`:`Auftrag #${n.order_id} · ${when(n.created_at)}${n.read_at?' · gelesen':''}`)));
     if(!n.read_at){const mark=el('button','secondary button-sm','Gelesen');mark.onclick=async()=>{await post(path('notifications/'+n.id+'/read'),{});await loadNotifications();};card.append(mark);}
     root.append(card);
   }
@@ -1146,7 +1147,10 @@ async function loadProcurement(){
     line.append(add(el('div'),el('strong','',rule.name),el('div','muted',`${qty(avail)} verfügbar${Number(rule.reserved_qty)?' ('+qty(rule.reserved_qty)+' reserviert)':''} · mindestens ${qty(rule.minimum_qty)}, auffüllen auf ${qty(rule.target_qty)}${rule.observed_at?' · Stand '+when(rule.observed_at):''}`)),el('span','badge '+kind[0],kind[1]));
     const edit=el('button','secondary button-sm','Ändern');edit.type='button';
     edit.onclick=()=>{$('restockItem').value=rule.name;$('restockStockId').value=rule.stock_id;$('restockMin').value=rule.minimum_qty;$('restockTarget').value=rule.target_qty;$('restockItem').scrollIntoView({behavior:'smooth',block:'center'});$('restockMin').focus();};
-    line.append(edit);r.append(line);
+    line.append(edit);
+    if(rule.status==='shortage'){const ask=el('button','secondary button-sm','Als Gesuch');ask.type='button';ask.title='Die Gilde bitten, die fehlende Menge zu farmen';
+      ask.onclick=()=>wantedDo(async()=>{await post(path('wanted'),{item:rule.name,item_id:Number(rule.wow_item_id),quantity:Math.min(100000,Number(rule.missing_qty)),for_bank:true});await loadWanted();},'Gesuch der Gildenbank eingetragen.');line.append(ask);}
+    r.append(line);
   }
   if(!r.children.length)r.append(el('p','empty-state','Noch kein Mindestbestand festgelegt. Oben einen Gegenstand auswählen und Mengen eintragen.'));
   // Empty list: the form comes first, so a new bank manager sees where to start.
@@ -1371,7 +1375,7 @@ const LEDGER_ACTION={deposit:['eingezahlt','in'],withdraw:['entnommen','out'],mo
 state.ledgerKind='';
 async function loadLedger(){
   const player=$('ledgerPlayer').value.trim();
-  const [sum,list]=await Promise.all([api(path('bank-log/summary?days=30')),api(path('bank-log?days=90&kind='+encodeURIComponent(state.ledgerKind)+'&player='+encodeURIComponent(player)))]);
+  const [sum,list]=await Promise.all([api(path('bank-log/summary?days='+(state.ledgerDays||30))),api(path('bank-log?days=90&kind='+encodeURIComponent(state.ledgerKind)+'&player='+encodeURIComponent(player)))]);
   state.bankSummary=sum;
   const stats=$('ledgerStats');stats.replaceChildren(
     add(el('div','stat'),add(el('strong'),sum.money?coins(sum.money.copper):'–'),el('span','',sum.money?'Gold in der Bank · Stand '+when(sum.money.observed_at):'Noch kein Goldstand erfasst')),
@@ -1383,6 +1387,10 @@ async function loadLedger(){
     const where=e.kind==='item'?(e.action==='move'?' · Fach '+e.tab_no+' → '+e.tab_to:' · Fach '+e.tab_no):'';
     root.append(add(el('div','ledger-row'),el('span','muted',when(e.happened_at)),el('span','',e.player+' '+text+where),add(el('span','amount'+(dir?' amount-'+dir:'')),(dir==='in'?'+ ':dir==='out'?'− ':''),what)));}
   if(!list.entries.length)root.append(el('p','muted','Noch keine Einträge. Sie erscheinen, sobald ein Bankverwalter mit Banklord 0.13 oder neuer die Gildenbank öffnet und danach /reload macht.'));
+  const top=$('ledgerTop');top.replaceChildren();
+  for(const t of sum.top_items||[]){const left=t.days_left===null?'':t.stock===0?'Vorrat leer':t.days_left<1?'reicht keinen Tag mehr':t.days_left>=365?'reicht über ein Jahr':`reicht noch etwa ${t.days_left} Tag(e)`;
+    top.append(add(el('div','row restock-row'),add(el('div'),el('strong','',t.name||('Item '+t.item_id)),el('div','muted',`${qty(t.out)} entnommen · ${qty(t.in)} eingelagert · ${qty(t.stock)} vorrätig`)),left?el('span','badge '+(t.days_left<7?'badge-bad':t.days_left<30?'badge-wait':'badge-ok'),left):''));}
+  if(!top.children.length)top.append(el('p','muted','In diesem Zeitraum wurde nichts entnommen.'));
   const people=$('ledgerPlayers');people.replaceChildren();
   for(const p of sum.players){const parts=[];const sep=()=>{if(parts.length)parts.push(' · ');};
     if(p.gold_in){sep();parts.push(add(el('span','amount-in'),'+ ',coins(p.gold_in)));}
@@ -1394,6 +1402,8 @@ async function loadLedger(){
 }
 $('ledgerFilter').addEventListener('click',e=>{const b=e.target.closest('button[data-kind]');if(!b)return;state.ledgerKind=b.dataset.kind;
   for(const x of $('ledgerFilter').querySelectorAll('button'))x.classList.toggle('active',x===b);loadLedger().catch(err=>notice(err.message,true));});
+$('ledgerDays').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.ledgerDays=Number(b.dataset.days);
+  for(const x of $('ledgerDays').querySelectorAll('button'))x.classList.toggle('active',x===b);loadLedger().catch(err=>notice(err.message,true));});
 let ledgerTimer=null;$('ledgerPlayer').addEventListener('input',()=>{clearTimeout(ledgerTimer);ledgerTimer=setTimeout(()=>loadLedger().catch(err=>notice(err.message,true)),350);});
 $('ledgerCsv').onclick=async()=>{
   try{const r=await fetch('/api/v1'+path('bank-log/export.csv?days=3650&kind='+encodeURIComponent(state.ledgerKind)+'&player='+encodeURIComponent($('ledgerPlayer').value.trim())),{credentials:'same-origin',cache:'no-store'});
@@ -1445,3 +1455,60 @@ function renderNewGuildLimit(){
   if(state.guild&&!$('newGuildName').value)$('newGuildFlavor').value=state.guild.wow_flavor;
   syncNewGuildRealm();
 }
+
+// Wanted board: who needs what, and who farms it.
+const WANTED_ERR={INVALID_WANTED_ITEM:'Bitte einen Gegenstand eintragen (Name oder Wowhead-Link).',INVALID_QUANTITY:'Bitte eine Menge zwischen 1 und 100.000 eintragen.',WANTED_LIMIT:'Du hast schon 20 offene Gesuche. Bitte erst eins schließen.',
+  WANTED_TAKEN:'Dafür farmt schon jemand die ganze Menge.',WANTED_CLOSED:'Dieses Gesuch ist schon erledigt.',WANTED_OWN:'Das ist dein eigenes Gesuch.',WANTED_NOT_CLAIMED:'Bitte zuerst „Ich farme das“ anklicken.',WANTED_NOT_FOUND:'Dieses Gesuch gibt es nicht mehr.'};
+async function wantedDo(fn,message){try{await fn();if(message)notice(message);}catch(e){if(!e.silent)notice(WANTED_ERR[e.message]||e.message,true);if(state.tab==='wanted')loadWanted().catch(()=>{});}}
+let wantedRows=[];
+async function loadWanted(){
+  if(!state.guild)return;const guild=state.guild.id;const r=await api(path('wanted'));if(!state.guild||state.guild.id!==guild)return;
+  showWanted(r.wanted);
+}
+function showWanted(rows){
+  wantedRows=rows;const free=rows.filter(w=>w.status==='open'&&!w.own&&w.claimed<w.quantity).length;
+  $('wantedCount').textContent=String(free);$('wantedCount').classList.toggle('hidden',!free);
+  $('wantedBankRow').classList.toggle('hidden',!administrator());if(!administrator())$('wantedBank').checked=false;
+  const dl=$('wantedOptions');dl.replaceChildren();
+  for(const name of [...new Set(state.items.map(i=>i.name))].slice(0,1000)){const o=el('option');o.value=name;dl.append(o);}
+  renderWanted();
+}
+function renderWanted(){
+  const f=state.wantedFilter||'all';const list=$('wantedList');list.replaceChildren();
+  const rows=wantedRows.filter(w=>f==='free'?w.status==='open'&&!w.own&&w.claimed<w.quantity:f==='farm'?w.my_claim>w.my_delivered:f==='own'?w.own:true);
+  for(const w of rows)list.append(wantedCard(w));
+  if(!rows.length)list.append(el('p','empty-state',f==='all'?'Gerade sucht niemand etwas. Trag oben ein, was du brauchst.':f==='free'?'Hier gibt es gerade nichts zu farmen.':f==='farm'?'Du hast noch kein Gesuch übernommen.':'Du hast noch kein Gesuch eingetragen.'));
+}
+function wantedCard(w){
+  const act=(action,body,message)=>wantedDo(async()=>{const r=await post(path('wanted/'+w.id+'/'+action),body);showWanted(r.wanted);},message);
+  const btn=(text,cls,fn)=>{const b=el('button',cls,text);b.type='button';b.onclick=fn;return b;};
+  const card=el('article','order-card wanted-card');const info=el('div','wanted-info');
+  const title=el('strong');title.append(`${qty(w.quantity)}× `);
+  if(w.item_id){const a=el('a','',w.name);a.href=wowheadItem(w.item_id);a.target='_blank';a.rel='noopener noreferrer';title.append(a);}else title.append(w.name);
+  info.append(title,el('div','muted',(w.for_bank?'Für die Gildenbank':w.own?'Dein Gesuch':`Für ${w.requester}`)+' · '+when(new Date(w.created_at*1000).toISOString().slice(0,19))));
+  if(w.note)info.append(el('div','wanted-note',w.note));
+  const bar=el('div','wanted-bar'),a=el('span','wanted-claimed'),d=el('span','wanted-delivered');
+  a.style.width=Math.min(100,100*w.claimed/w.quantity)+'%';d.style.width=Math.min(100,100*w.delivered/w.quantity)+'%';bar.append(a,d);info.append(bar);
+  info.append(el('div','muted',`${qty(w.delivered)} von ${qty(w.quantity)} abgegeben`));
+  for(const c of w.claims)info.append(el('div','muted',c.delivered>=c.quantity?`✓ ${c.name}: ${qty(c.quantity)} abgegeben`:`• ${c.name} farmt ${qty(c.quantity)}`));
+  if(w.in_bank>0&&w.status==='open')info.append(el('div','wanted-note',`${qty(w.in_bank)} liegen schon in der Gildenbank und können bestellt werden.`));
+  const actions=el('div','wanted-actions');const left=w.quantity-w.claimed;
+  if(w.status!=='open')actions.append(el('span','badge badge-ok','Erfüllt'));
+  else{
+    if(w.my_claim>w.my_delivered){
+      actions.append(el('div','muted',w.recipient?`Per Post an ${w.recipient} schicken oder in die Gildenbank legen, dann:`:'In die Gildenbank legen, dann:'));
+      actions.append(btn(`${qty(w.my_claim-w.my_delivered)} abgegeben`,'button-sm',()=>act('deliver',{},'Danke! Das Gesuch ist aktualisiert.')));
+      actions.append(btn('Doch nicht','secondary button-sm',()=>act('claim',{quantity:0})));
+    }else if((!w.own||w.for_bank)&&left>0){
+      const n=el('input','wanted-qty');n.type='number';n.min='1';n.max=String(left);n.value=String(left);n.setAttribute('aria-label','Menge');
+      actions.append(n,btn('Ich farme das','button-sm',()=>act('claim',{quantity:w.my_claim+Number(n.value||0)},'Super! Du stehst jetzt als Farmer dabei.')));
+    }else if(!w.own)actions.append(el('span','badge badge-wait','Vergeben'));
+    if(w.can_close)actions.append(btn(w.own?'Erledigt':'Schließen','secondary button-sm',()=>{if(confirm('Dieses Gesuch schließen?'))act('close',{},'Gesuch geschlossen.');}));
+  }
+  return add(card,info,actions);
+}
+$('refreshWanted').onclick=()=>loadWanted().catch(e=>notice(e.message,true));
+$('wantedFilter').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.wantedFilter=b.dataset.filter;for(const x of $('wantedFilter').querySelectorAll('button'))x.classList.toggle('active',x===b);renderWanted();});
+$('wantedForm').onsubmit=e=>{e.preventDefault();wantedDo(async()=>{
+  await post(path('wanted'),{item:$('wantedItem').value.trim(),quantity:Number($('wantedQty').value),note:$('wantedNote').value.trim(),for_bank:$('wantedBank').checked});
+  $('wantedForm').reset();$('wantedBank').checked=false;await loadWanted();},'Gesuch eingetragen. Die Gilde kann es jetzt sehen.');};

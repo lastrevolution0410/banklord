@@ -144,9 +144,16 @@ A._bankCount=bankCount
 function A:AddTooltipStock(tooltip,itemId)
   if not (self.db and tooltip and tooltip.AddLine) then return end
   if type(self.db.settings)=='table' and self.db.settings.tooltipStock==false then return end
-  local n=bankCount(tonumber(itemId))
-  if not n or n<=0 then return end
-  tooltip:AddLine(A:Tr('Gildenbank: %d'):format(n),.97,.74,.27)
+  itemId=tonumber(itemId)
+  local n=bankCount(itemId)
+  if n and n>0 then tooltip:AddLine(A:Tr('Gildenbank: %d'):format(n),.97,.74,.27) end
+  for i,w in ipairs(self.WantedFor and self:WantedFor(itemId) or {}) do
+    if i>3 then break end
+    local free=(tonumber(w.quantity) or 0)-(tonumber(w.claimed) or 0)
+    local who=w.bank and A:Tr('Gildenbank') or tostring(w.requester or '?')
+    if free>0 then tooltip:AddLine(A:Tr('Gesucht: %d für %s'):format(free,who),.37,.91,.54)
+    elseif (tonumber(w.myClaim) or 0)>(tonumber(w.myDelivered) or 0) then tooltip:AddLine(A:Tr('Du farmst: %d für %s'):format(w.myClaim-w.myDelivered,who),.37,.91,.54) end
+  end
 end
 function A:InitTooltip()
   if self.tooltipHooked then return end

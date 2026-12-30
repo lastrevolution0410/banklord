@@ -20,9 +20,18 @@ Ideas without a fixed date. Send wishes via **Help & feedback → Suggest an ide
 
 ## Done
 
-### 1.12 – Managing accounts (19 Nov 2026)
+### 1.14 – Wanted board (30 Dec 2026)
+- **Wanted board:** members add what they need and the guild bank does not have. Others take over an amount with “I'll farm this” and mark it as handed in. On the website, in game (new tab) and optionally in Discord (switch it on under Settings). [How it works](mitglieder.en.md#wanted-who-farms-what)
+- **“Wanted” in tooltips:** while farming, the item itself tells you when someone needs it.
+- **Tidy tab:** bank managers merge stacks and sort the open bank tab with one click.
+- **Most used:** the cash book shows what the guild uses and how long the stock will last. Missing items become a request with one click under Restocking.
+- The in-game catalog can also be sorted by quality and level. Addon 0.18.0, Companion 0.16.0.
+
+### 1.13 – Safer in game (30 Dec 2026)
 - 1.13.1: Banklord keeps working after a WoW patch: the update service adapts the addon to the new game version by itself. New help in the FAQ: “Banklord suddenly disappeared in game”. Addon 0.17.1.
 - 1.13.0: Addon 0.17.0. Withdrawals only count what really arrives in the bags and report a used-up daily limit. Own Banklord dialogs instead of Blizzard’s popups (against “Banklord was blocked”, above all with a controller). “Transfer now” returns by itself after a fight. Blocked actions are attached to bug reports automatically. Fewer chat lines during the automatic scan. WoW Forever: first and last names also for mail, confirmation and coordination between bank managers.
+
+### 1.12 – Managing accounts (19 Nov 2026)
 - 1.12.20: Order mail subject: guild name and order number instead of “Banklord”. Addon 0.16.8.
 - 1.12.19: WoW Forever: guild bank scan now works (there are no realms there). Addon 0.16.7.
 - 1.12.18: Addon version raised to 0.16.6 so the changes from 1.12.16 and 1.12.17 reach the game automatically.

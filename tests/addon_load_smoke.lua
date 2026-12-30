@@ -390,6 +390,82 @@ do
 end
 print('PASS: joining by in-game confirmation (request, roster check, answer)')
 
+-- Wanted board: queue, live overlay, answers, tooltip, panel.
+do
+  local oS,oGI,oIG,oAfter=Banklord_ServerState,GetGuildInfo,IsInGuild,C_Timer.After
+  GetGuildInfo=function() return 'Testgilde' end;IsInGuild=function() return true end
+  C_Timer.After=function() end
+  local g,r=A:CurrentGuild()
+  Banklord_ServerState={generatedAt=1,wanted={
+    {id=7,itemId=2589,name='Leinenstoff',quantity=40,note='Robe',status='open',requester='Aria',recipient='Aria-Everlook',claimed=10,delivered=0,myClaim=0,myDelivered=0,inBank=3,own=false,canClose=false,farmers='Borin 10',guild=g,guildRealm=r},
+    {id=8,itemId=0,name='Eigenes Ding',quantity=5,note='',status='open',requester='Tester',claimed=5,delivered=0,myClaim=0,myDelivered=0,inBank=0,own=true,canClose=true,farmers='Aria 5',guild=g,guildRealm=r},
+    {id=9,itemId=2592,name='Fremde Gilde',quantity=5,status='open',claimed=0,guild='Andere',guildRealm=r}}}
+  A.db.wantedOutbox={}
+  assert(A:WantedReady() and #A:WantedList()==2,'only requests of this guild')
+  local w;for _,x in ipairs(A:WantedList()) do if x.id==7 then w=x end end
+  A:ClaimWanted(w,99)
+  assert(A.db.wantedOutbox[1].quantity==30 and A.db.wantedOutbox[1].key:match('^wa%-%d+%-%w%w%w%w%w%w$'),'share capped at the open rest')
+  local first=A:WantedList()[1]
+  assert(first.id==7 and first.myClaim==30 and first.claimed==40 and first.pending,'waiting claim shown first')
+  A:DropWanted(first);assert(#A.db.wantedOutbox==1 and A.db.wantedOutbox[1].quantity==0,'changed mind replaces the waiting claim')
+  assert(not A:CreateWanted('',5,'') and not A:CreateWanted('Stoff',0,''),'bad input refused')
+  assert(A:CreateWanted('Geistereisen|cff',20,'für mich',72092))
+  local row=A.db.wantedOutbox[2];assert(row.name=='Geistereisencff' and row.guild==g and row.itemId==72092,'request queued with guild: '..row.name)
+  local ok,err=pcall(A.ShowTab,A,'wanted');assert(ok,err)
+  assert(A._wantedPanel.rows[1].w and A._wantedPanel.rows[3].w and not rawget(A._wantedPanel.rows[4],'w'),'panel lists waiting and open requests')
+  for i=1,3 do local x=A._wantedPanel.rows[i];x.scripts.OnEnter(x) end
+  A._wantedPanel.take('|cffffffff|Hitem:2589:0|h[Leinenstoff]|h|r');assert(A._wantedPanel.itemId==2589,'linked item keeps its id')
+  local lines={};A:AddTooltipStock({AddLine=function(_,s) lines[#lines+1]=s end},2589)
+  assert(table.concat(lines,'|'):find('30') and table.concat(lines,'|'):find('Aria'),'tooltip tells farmers: '..table.concat(lines,'|'))
+  Banklord_ServerState.wantedResults={[A.db.wantedOutbox[1].key]={status='ok',error='unknown'},[row.key]={status='unknown',error='WANTED_LIMIT'}}
+  A:ReconcileWanted();assert(#A.db.wantedOutbox==0 and A.db.wantedSeen[8],'answered actions leave the queue')
+  Banklord_ServerState={generatedAt=1};assert(not A:WantedReady());ok,err=pcall(A.ShowTab,A,'wanted');assert(ok,err)
+  Banklord_ServerState,GetGuildInfo,IsInGuild,C_Timer.After=oS,oGI,oIG,oAfter;A.db.wantedOutbox,A.db.wantedSeen=nil,nil
+end
+print('PASS: wanted board in game (queue, overlay, answers, tooltip, panel)')
+
+-- Tidying a tab: real moves on a mock bank, nothing lost, stops when refused.
+do
+  local names={'GetGuildBankItemInfo','GetGuildBankItemLink','PickupGuildBankItem','SplitGuildBankItem','GetCurrentGuildBankTab','GetNumGuildBankTabs','GetItemInfo','GetCursorInfo','ClearCursor'}
+  local old={};for _,n in ipairs(names) do old[n]=_G[n] end
+  local oAfter,oOpen,oMgr,oConfirm,oMsg=C_Timer.After,A.IsGuildBankOpen,A.IsBankManager,A.Confirm,A.Message
+  local info={[1]={'Alpha','A',20},[2]={'Beta','A',20},[3]={'Gamma','B',1}}
+  local bank,cursor,refuse,said,timers,open
+  local function reset() bank={[2]={3,1},[4]={2,15},[5]={1,8},[9]={2,12},[20]={1,20},[33]={3,1},[40]={1,5}};cursor=nil;said={};timers={};open=true;refuse=nil end
+  local function total() local t={};for _,s in pairs(bank) do t[s[1]]=(t[s[1]] or 0)+s[2] end;if cursor then t[cursor.id]=(t[cursor.id] or 0)+0 end;return t[1]..','..t[2]..','..t[3] end
+  GetGuildBankItemLink=function(_,s) local i=bank[s];return i and ('|Hitem:'..i[1]..':0|h['..info[i[1]][1]..']|h') end
+  GetGuildBankItemInfo=function(_,s) return 1,bank[s] and bank[s][2],false end
+  GetCurrentGuildBankTab=function() return 1 end;GetNumGuildBankTabs=function() return 2 end
+  GetItemInfo=function(l) local i=info[tonumber(tostring(l):match('item:(%d+)'))];if i then return i[1],l,1,1,1,i[2],'x',i[3] end end
+  GetCursorInfo=function() return cursor and 'item' or nil end;ClearCursor=function() cursor=nil end
+  SplitGuildBankItem=function(_,s,n) cursor={slot=s,id=bank[s][1],n=n} end
+  PickupGuildBankItem=function(_,s)
+    if not cursor then cursor={slot=s,id=bank[s][1],n=bank[s][2]};return end
+    local c=cursor;cursor=nil;if refuse or c.slot==s then return end
+    local d=bank[s]
+    if d and d[1]==c.id and d[2]<info[c.id][3] then
+      local n=math.min(c.n,info[c.id][3]-d[2]);d[2]=d[2]+n;bank[c.slot][2]=bank[c.slot][2]-n;if bank[c.slot][2]==0 then bank[c.slot]=nil end
+    elseif not d and c.n<bank[c.slot][2] then bank[s]={c.id,c.n};bank[c.slot][2]=bank[c.slot][2]-c.n
+    else bank[s],bank[c.slot]=bank[c.slot],d end
+  end
+  C_Timer.After=function(_,fn) timers[#timers+1]=fn end
+  A.IsGuildBankOpen=function() return open end;A.IsBankManager=function() return true end
+  A.Confirm=function(_,text,fn) said.confirm=text;fn() end;A.Message=function(_,t) said[#said+1]=t end
+  local function run(max) local n=0;while #timers>0 and n<max do n=n+1;table.remove(timers,1)() end;return n end
+  reset();local before=total();A.scanRun,A.withdraw=nil,nil
+  A:StartTidy();assert(run(500)<500 and not A.tidy,'tidying must end')
+  assert(total()==before,'nothing lost: '..before..' -> '..total())
+  local layout={};for s=1,98 do if bank[s] then layout[#layout+1]=s..'='..bank[s][1]..'x'..bank[s][2] end end
+  assert(table.concat(layout,' ')=='1=1x20 2=1x13 3=2x20 4=2x7 5=3x1 6=3x1','merged and sorted: '..table.concat(layout,' '))
+  said={};A:StartTidy();assert(not A.tidy and not said.confirm,'tidy tab asks nothing')
+  reset();refuse=true;before=total();A:StartTidy();assert(run(500)<500 and not A.tidy and total()==before and not cursor,'refused move stops, cursor empty')
+  reset();A:StartTidy();run(3);open=false;run(50);assert(not A.tidy,'closing the bank stops')
+  open=true;reset();A:StartTidy();A:StartScan('all');assert(not A.scanRun,'no scan while tidying');A:StartTidy();assert(not A.tidy,'second click stops')
+  for _,n in ipairs(names) do _G[n]=old[n] end
+  C_Timer.After,A.IsGuildBankOpen,A.IsBankManager,A.Confirm,A.Message=oAfter,oOpen,oMgr,oConfirm,oMsg
+end
+print('PASS: tidying a bank tab (merge, sort, nothing lost, safe stop)')
+
 -- Several bank managers: reservations on the guild channel, never twice.
 do
   local sent={}
@@ -669,7 +745,7 @@ local function captions()
 end
 local cap=captions()
 assert(cap['Add to cart'] and cap['Rescan bank'] and cap['Submit order'],'UI buttons must be English after ApplyUILocale')
-for _,tabName in ipairs({'Items','Cart','Orders','Settings'}) do
+for _,tabName in ipairs({'Items','Cart','Wanted','Orders','Settings'}) do
   local b=assert(cap[tabName],'tab button missing: '..tabName)
   local okc,errc=pcall(b.scripts.OnClick,b);assert(okc,errc)
 end

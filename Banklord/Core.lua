@@ -8,7 +8,7 @@ end
 -- Read-only bank interaction detection; no protected actions or network requests.
 Banklord = Banklord or {}
 local A = Banklord
-A.version = "0.17.1"
+A.version = "0.18.0"
 A.bankOpen = false
 A.lastBankEvent = "noch keines" -- display-only default, translated in Debug()
 A.frame = CreateFrame("Frame")
@@ -196,6 +196,7 @@ function A:OnEvent(event, ...)
     if A.InitPeer then A:InitPeer() end
     if A.ReconcileOrderOutbox then A:ReconcileOrderOutbox() end
     if A.ReconcileFeedback then A:ReconcileFeedback() end
+    if A.ReconcileWanted then A:ReconcileWanted() end
     if A.InitManage then A:InitManage() end
     if A.InitTooltip then A:InitTooltip() end
     if A.InitMinimapButton then A:InitMinimapButton() end
@@ -284,6 +285,10 @@ SlashCmdList.BANKLORD = function(text)
     A:CancelOwnOrder(tonumber(cmd:match("(%d+)$")))
   elseif cmd == "einkauf" or cmd == "shopping" then
     if A:IsBankManager() then A:ShowShoppingList() else A:Message(A:Tr("Nur für Bankverwalter.")) end
+  elseif cmd == "gesuche" or cmd == "wanted" then
+    A:ShowTab("wanted")
+  elseif cmd == "aufräumen" or cmd == "aufraeumen" or cmd == "sortieren" or cmd == "tidy" then
+    A:StartTidy()
   elseif cmd == "tooltip" then
     A:ToggleTooltipStock()
   elseif cmd == "orders" or cmd == "bestellungen" then
@@ -333,6 +338,6 @@ SlashCmdList.BANKLORD = function(text)
   elseif cmd == "open" or cmd == "" then
     A:ToggleUI()
   else
-    A:Message(A:Tr("Befehle: /banklord open, scan, scanfach, liste, suche <Name>, merken <Item-ID> <Menge>, korb, code, leeren, senden <Spieler>, eingang, ausgang, erneut, status, bestellungen, ablehnen <Nr>, stornieren <Nr>, einkauf, kasse, verlauf, protokoll, tooltip, feedback, debug, minimap, lang de|en|auto"))
+    A:Message(A:Tr("Befehle: /banklord open, scan, scanfach, liste, suche <Name>, merken <Item-ID> <Menge>, korb, code, leeren, senden <Spieler>, eingang, ausgang, erneut, status, bestellungen, ablehnen <Nr>, stornieren <Nr>, einkauf, kasse, verlauf, protokoll, gesuche, aufräumen, tooltip, feedback, debug, minimap, lang de|en|auto"))
   end
 end

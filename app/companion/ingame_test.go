@@ -103,3 +103,18 @@ func TestRenderHistoryAndActivity(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderWanted(t *testing.T) {
+	g := guildRef{Name: "Gilde", Realm: "Everlook"}
+	st := mergeStates([]ingameState{{Guild: g, Wanted: []wantedRow{{ID: 4, ItemID: 72988, Name: `Stoff"|`, Quantity: 40, Status: "open", Requester: "Aria", Claimed: 20, Own: true}},
+		WantedResults: map[string]manageResult{"wa-123456-abcdef": {Status: "ok"}, "bad key": {Status: "ok"}}}})
+	out := renderState(st)
+	for _, want := range []string{`id = 4, itemId = 72988, name = "Stoff\"||", quantity = 40`, `claimed = 20`, `own = true`, `guild = "Gilde"`, `["wa-123456-abcdef"] = { status = "ok"`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "bad key") || !strings.Contains(renderState(ingameState{}), "wanted = {") {
+		t.Fatal("invalid key rendered or board missing")
+	}
+}

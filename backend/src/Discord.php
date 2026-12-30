@@ -10,7 +10,7 @@ use PDO;
  */
 final class Discord
 {
-    public const EVENTS=['order','approval','shipped','restock'];
+    public const EVENTS=['order','approval','shipped','restock','wanted'];
     private const URL='~^https://(?:discord\.com|discordapp\.com|ptb\.discord\.com|canary\.discord\.com)/api/webhooks/[0-9]{5,25}/[A-Za-z0-9_-]{20,120}$~D';
 
     public function __construct(private readonly PDO $db) {}
