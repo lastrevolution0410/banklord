@@ -6,7 +6,7 @@ Needs ~/.banklord/release-signing.pem (private, offline) and
 ~/.banklord/publish-token (created on the website: Updates & System).
 The server applies the website part itself (with backup) and then announces
 the release; background updaters on the PCs pick it up within ~15 s to 2 min."""
-import argparse, hashlib, json, os, pathlib, re, subprocess, sys, urllib.parse, urllib.request, urllib.error
+import argparse, hashlib, json, os, pathlib, re, subprocess, sys, urllib.parse, urllib.request, urllib.error, time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HOME = pathlib.Path.home() / '.banklord'
 CHUNK = 4 * 1024 * 1024
@@ -46,8 +46,16 @@ token = pathlib.Path(a.token_file).read_text().strip()
 def call(method, path, body=b'', headers=None):
     req = urllib.request.Request(a.server + '/api/v1' + path, data=body if method == 'POST' else None, method=method,
                                  headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/octet-stream', **(headers or {})})
+    # The web host sometimes drops new connections during an upload. Uploads resume by
+    # offset, so waiting a little and trying again is safe.
     try:
-        with urllib.request.urlopen(req, timeout=300) as r: return json.loads(r.read())
+        for wait in (5, 15, 30, None):
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read())
+            except urllib.error.HTTPError: raise
+            except OSError as e:
+                if wait is None: sys.exit(f'Keine Verbindung zum Server bei {path}: {e}')
+                print(f'  Verbindung unterbrochen ({e}), neuer Versuch in {wait} s', flush=True); time.sleep(wait)
     except urllib.error.HTTPError as e:
         sys.exit(f'Server {e.code} bei {path}: {e.read()[:300].decode(errors="replace")}')
 status = call('GET', '/releases/status')
