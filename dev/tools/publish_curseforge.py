@@ -11,6 +11,7 @@ toc = (ROOT / 'Banklord' / 'Banklord.toc').read_text(encoding='utf-8')
 addon = re.search(r'^## Version: (\S+)', toc, re.M).group(1)
 wanted = []
 for n in re.search(r'^## Interface: (.+)$', toc, re.M).group(1).split(','):
+    if int(n) < 16000: continue  # Classic Era has no guild bank
     n = int(n); wanted.append(f'{n // 10000}.{n // 100 % 100}.{n % 100}')
 package = ROOT / 'dist' / f'Banklord-{V}' / '07_CURSEFORGE' / f'Banklord-{addon}.zip'
 news = (ROOT / 'docs' / 'neuigkeiten.en.md').read_text(encoding='utf-8')

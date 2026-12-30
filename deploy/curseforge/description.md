@@ -20,9 +20,9 @@
 - **Tidy tab:** merges stacks and sorts the open bank tab.
 - **Cash book** with gold and item history.
 
-## Works everywhere
+## Game versions
 
-One download for Retail, Mists Classic, Burning Crusade Classic, Classic Era and WoW Forever. English and German. No other addon required.
+One download for Retail, Mists Classic, Burning Crusade Classic and WoW Forever. Classic Era has no guild bank, so Banklord is of no use there. English and German. No other addon required.
 
 ## What works without a website?
 
@@ -37,7 +37,7 @@ Stock, search, tooltips, orders with status, taking out, mailing and tidying wor
 
 ## Privacy
 
-The addon talks only to other Banklord users in your guild. The stock is shared only after a bank manager chose the tabs; unticked tabs are not sent. Orders are whispered between you and the bank manager. No data is sent to the author.
+The addon talks only to other Banklord users in your guild. The stock is shared only after a bank manager chose the tabs; unticked tabs are not sent. Orders are whispered between you and the bank manager. The author only receives what you write and send yourself under Help & Feedback.
 
 ## Good to know
 
