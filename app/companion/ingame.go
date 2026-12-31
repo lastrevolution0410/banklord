@@ -473,6 +473,34 @@ var generatedLine = regexp.MustCompile(`(?m)^  generatedAt = [0-9]+,$`)
 
 func stripGenerated(b []byte) string { return generatedLine.ReplaceAllString(string(b), "") }
 
+// addResults adds the answers to queued actions of another state.
+func (st *ingameState) addResults(from ingameState) {
+	if st.Outbox == nil {
+		st.Outbox = map[string]outboxResult{}
+	}
+	if st.ManageResults == nil {
+		st.ManageResults = map[string]manageResult{}
+	}
+	for k, v := range from.Outbox {
+		st.Outbox[k] = v
+	}
+	for k, v := range from.ManageResults {
+		st.ManageResults[k] = v
+	}
+	for k, v := range from.WantedResults {
+		if st.WantedResults == nil {
+			st.WantedResults = map[string]manageResult{}
+		}
+		st.WantedResults[k] = v
+	}
+	for k, v := range from.FeedbackRes {
+		if st.FeedbackRes == nil {
+			st.FeedbackRes = map[string]feedbackRes{}
+		}
+		st.FeedbackRes[k] = v
+	}
+}
+
 // mergeStates combines the answers of several guild connections into the one
 // ServerState.lua the addon reads; each order keeps its guild tag.
 func mergeStates(states []ingameState) ingameState {

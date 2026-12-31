@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const companionVersion = "0.17.0"
+const companionVersion = "0.18.0"
 
 type controller struct {
 	mu           sync.Mutex
@@ -35,8 +35,8 @@ type controller struct {
 	nextState    time.Time
 	nextBeat     time.Time
 	nextNames    time.Time
-	lastOutbox   map[string]outboxResult
-	lastManage   map[string]manageResult
+	results      map[string]ingameState // answers per WoW installation
+	seenFiles    map[string]time.Time   // only used by run
 	claimKey     ed25519.PrivateKey
 	offers       []joinOffer
 	notified     map[string]bool
@@ -71,11 +71,12 @@ func (c *controller) run(ctx context.Context) {
 		}
 		c.claimTick(ctx)
 		c.mu.Lock()
-		if !c.active || time.Now().Before(c.next) {
-			c.mu.Unlock()
+		active, p, tok, wait := c.active, c.profile, c.token, time.Now().Before(c.next)
+		c.mu.Unlock()
+		if !active || !c.filesChanged(p) && wait {
 			continue
 		}
-		p, tok := c.profile, c.token
+		c.mu.Lock()
 		c.next = time.Now().Add(time.Duration(p.IntervalSeconds) * time.Second)
 		c.mu.Unlock()
 		c.checkKeys(ctx, p, tok)
@@ -87,28 +88,58 @@ func (c *controller) run(ctx context.Context) {
 			c.nextBeat = time.Now().Add(30 * time.Minute)
 			go heartbeat(ctx, p, tok)
 		}
-		// One Banklord.lua per WoW installation: each file goes only to the
-		// guilds that play there, and their status is written back next to it.
-		unchanged := []sourceGroup{}
-		for _, g := range p.bySource(tok) {
-			data, err := stableRead(g.source)
+		c.syncOnce(ctx, p, tok)
+	}
+}
+
+// filesChanged reports once that WoW has saved one of the files again, so an
+// order is on the website before the next character has finished loading.
+func (c *controller) filesChanged(p Profile) bool {
+	changed := false
+	if c.seenFiles == nil {
+		c.seenFiles = map[string]time.Time{}
+	}
+	for _, f := range p.watched() {
+		st, err := os.Stat(f)
+		// stableRead refuses files younger than two seconds.
+		if err != nil || time.Since(st.ModTime()) < 2*time.Second {
+			continue
+		}
+		if !c.seenFiles[f].Equal(st.ModTime()) {
+			c.seenFiles[f], changed = st.ModTime(), true
+		}
+	}
+	return changed
+}
+
+// syncOnce uploads every changed Banklord.lua to the guilds of its WoW
+// installation and writes their status back into the shared addon folder.
+func (c *controller) syncOnce(ctx context.Context, p Profile, tok string) {
+	unchanged := []sourceGroup{}
+	for _, g := range p.bySource(tok) {
+		latest := map[string]ingameState{} // per connection
+		var results ingameState
+		changed, readable, statesOK := false, false, true
+		for _, file := range g.files {
+			data, err := stableRead(file)
 			if err != nil {
 				if !os.IsNotExist(err) && !strings.Contains(err.Error(), "wird noch geschrieben") {
 					c.message("Datei noch nicht lesbar. Erst nach /reload oder Logout verfügbar.")
 				}
 				continue
 			}
+			readable = true
 			digest := hash(data)
 			c.mu.Lock()
-			last := c.lastHashes[g.source]
+			last := c.lastHashes[file]
 			c.mu.Unlock()
 			if digest == last {
-				unchanged = append(unchanged, g)
 				continue
 			}
-			states := []ingameState{}
-			allOK, statesOK := true, true
+			changed = true
+			allOK := true
 			for _, cn := range g.conns {
+				key := linkAccount(cn.p.Server, cn.p.GuildID)
 				result, err := uploadWithResult(ctx, cn.p, cn.token, data)
 				if accessDenied(err) {
 					c.block(cn.p.Server, cn.p.GuildID)
@@ -121,7 +152,7 @@ func (c *controller) run(ctx context.Context) {
 					// the last known state in game instead of dropping its orders.
 					if st, e := fetchState(ctx, cn.p, cn.token); e == nil {
 						st.Server, st.GuildID = cn.p.Server, cn.p.GuildID
-						states = append(states, st)
+						latest[key] = st
 					} else {
 						statesOK = false
 					}
@@ -130,7 +161,8 @@ func (c *controller) run(ctx context.Context) {
 				if result.State != nil {
 					st := *result.State
 					st.Server, st.GuildID = cn.p.Server, cn.p.GuildID
-					states = append(states, st)
+					latest[key] = st
+					results.addResults(st)
 				}
 				c.report(result)
 			}
@@ -144,22 +176,50 @@ func (c *controller) run(ctx context.Context) {
 				if c.lastHashes == nil {
 					c.lastHashes = map[string]string{}
 				}
-				c.lastHashes[g.source] = digest
+				c.lastHashes[file] = digest
 				c.lastUploaded = time.Now().Format("02.01.2006 15:04:05")
 			}
 			c.mu.Unlock()
-			if len(states) > 0 && statesOK {
-				merged := mergeStates(states)
-				c.mu.Lock()
-				c.lastOutbox, c.lastManage = merged.Outbox, merged.ManageResults
-				c.mu.Unlock()
-				c.applyState(g.source, merged)
+		}
+		if !changed {
+			if readable {
+				unchanged = append(unchanged, g)
+			}
+			continue
+		}
+		// Answers for the other accounts stay in the file until they have read them.
+		results = c.keepResults(g.source, results)
+		states := []ingameState{}
+		for _, cn := range g.conns {
+			if st, ok := latest[linkAccount(cn.p.Server, cn.p.GuildID)]; ok {
+				states = append(states, st)
 			}
 		}
-		if len(unchanged) > 0 {
-			c.refreshState(ctx, unchanged)
+		if len(states) > 0 && statesOK {
+			merged := mergeStates(states)
+			merged.addResults(results)
+			c.applyState(g.source, merged)
 		}
 	}
+	if len(unchanged) > 0 {
+		c.refreshState(ctx, unchanged)
+	}
+}
+
+// keepResults remembers the answers per WoW installation and returns all of them.
+func (c *controller) keepResults(source string, fresh ingameState) ingameState {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.results == nil {
+		c.results = map[string]ingameState{}
+	}
+	var all ingameState
+	if old := c.results[clientKey(source)]; len(old.Outbox)+len(old.ManageResults)+len(old.WantedResults)+len(old.FeedbackRes) < 300 {
+		all.addResults(old)
+	}
+	all.addResults(fresh)
+	c.results[clientKey(source)] = all
+	return all
 }
 
 // claimTick keeps the public key in the addon and watches for confirmations.
@@ -479,24 +539,7 @@ func (c *controller) refreshState(ctx context.Context, groups []sourceGroup) {
 			continue
 		}
 		st := mergeStates(states)
-		c.mu.Lock()
-		if st.Outbox == nil {
-			st.Outbox = map[string]outboxResult{}
-		}
-		for k, v := range c.lastOutbox {
-			if _, ok := st.Outbox[k]; !ok {
-				st.Outbox[k] = v
-			}
-		}
-		if st.ManageResults == nil {
-			st.ManageResults = map[string]manageResult{}
-		}
-		for k, v := range c.lastManage {
-			if _, ok := st.ManageResults[k]; !ok {
-				st.ManageResults[k] = v
-			}
-		}
-		c.mu.Unlock()
+		st.addResults(c.keepResults(g.source, ingameState{}))
 		c.applyState(g.source, st)
 	}
 }

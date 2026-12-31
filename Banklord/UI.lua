@@ -1297,7 +1297,10 @@ function A:RefreshUI()
       else r:Hide() end
     end
     local live=self:LiveNewOrders()
-    ob.empty:SetText(#orders==0 and (A:Tr('Keine offenen Bestellungen.')..
+    local way,stuck=self:OrdersOnTheWay()
+    ob.empty:SetText(#orders==0 and (way>0 and (stuck>0
+      and A:Tr('%d Bestellung(en) von diesem PC wurden noch nicht abgeholt.\n\nBitte prüfe, ob der Companion läuft. Danach /reload eingeben.'):format(way)
+      or A:Tr('%d Bestellung(en) von diesem PC sind gerade unterwegs zur Website.\n\nWarte etwa eine halbe Minute und gib dann /reload ein.'):format(way)) or A:Tr('Keine offenen Bestellungen.')..
       (live>0 and '\n\n'..A:Tr('%d neue Bestellung(en) im Spiel – sichtbar nach /reload.'):format(live) or '')) or '')
     fitText(ob.all.caption,self.mailOpen and A:Tr('Alle versenden') or A:Tr('Alle entnehmen'),131)
     ob.all:SetEnabled(#orders>0 and (self.mailOpen or bankOpen) and true or false)

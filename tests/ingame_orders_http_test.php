@@ -177,6 +177,16 @@ $ok(($r['auto_reconcile']['status']??'')==='reconciled','manager scan reconciled
 $ok(($r['auto_reconcile']['status']??'')==='already_reconciled','same scan again is not booked twice: '.json_encode($r['auto_reconcile']??$r));
 [$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$m2tok,"BanklordDB = {[\"schemaVersion\"]=2,}\n");
 $ok($st===200 && isset($r['scan_skipped']) && !isset($r['import']),'upload without scan still succeeds');
+// A refused scan never holds back the orders in the same file.
+$withOrder=fn(string $file,string $key)=>preg_replace('/^BanklordDB = \{/','BanklordDB = {["orderOutbox"]={{["clientKey"]="'.$key.'",["code"]="BL1|2589,1,item:2589:0:0:0:0:0:0:0:0",["character"]="Main-Everlook",["note"]="",["createdAt"]='.$now.'}},',$file);
+$old=str_replace([(string)(time()-5),(string)(time()-20),(string)(time()-10)],[(string)(time()-86405),(string)(time()-86420),(string)(time()-86410)],$scanFile(3));
+[$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$m2tok,$withOrder($old,"ig-$now-oldsca"));
+$ok($st===200 && ($r['scan_skipped']??'')==='SCAN_SUPERSEDED' && is_int($r['ingame_orders']["ig-$now-oldsca"]['order_id']??null),"older scan of a second account skipped, order kept ($st) ".json_encode($r));
+$q=$db->prepare("INSERT INTO audit_events (guild_id,actor_user_id,action,entity_type,entity_id) VALUES (?,?,'scan.staged','stock_snapshot',1)");
+for ($i=0;$i<120;$i++) $q->execute([$g,$manager]);
+[$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$m2tok,$withOrder($scanFile(19),"ig-$now-quota1"));
+$ok($st===200 && ($r['scan_skipped']??'')==='IMPORT_QUOTA_REACHED' && is_int($r['ingame_orders']["ig-$now-quota1"]['order_id']??null),"daily scan limit does not block orders ($st) ".json_encode($r));
+$ok(in_array($r['ingame_orders']["ig-$now-quota1"]['order_id']??0,array_column($r['ingame_state']['manage']??[],'id'),true),'the bank manager sees the order at once');
 $db->prepare("UPDATE guild_memberships SET role='member' WHERE guild_id=? AND user_id=?")->execute([$g,$mgr2]);
 [$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$m2tok,$scanFile(1));
 $ok($st===200 && !isset($r['import']),'demoted manager scan ignored');

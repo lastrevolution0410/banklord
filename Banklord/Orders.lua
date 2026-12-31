@@ -92,6 +92,7 @@ function A:ReconcileOrderOutbox()
   local results=type(st.outbox)=='table' and st.outbox or {}
   self.db.orderFailures=self.db.orderFailures or {}
   local outbox=self.db.orderOutbox or {}
+  for _,e in ipairs(outbox) do if type(e)=='table' then e.savedAt=e.savedAt or time() end end -- first load after ordering
   for i=#outbox,1,-1 do
     local e=outbox[i]
     local key=type(e)=='table' and e.clientKey
@@ -127,6 +128,18 @@ function A:ReconcileOrderOutbox()
   end
   self.db.orderSeen=now
 end
+-- Orders of this guild placed on this PC (any character) that the website has
+-- not answered yet; stuck = nobody collected them for two minutes or more.
+function A:OrdersOnTheWay()
+  local n,stuck=0,0
+  for _,e in ipairs(self.db and self.db.orderOutbox or {}) do
+    if type(e)=='table' and not e.via and A.SameGuild(e) then
+      n=n+1;if self:OrderStuck(e) then stuck=stuck+1 end
+    end
+  end
+  return n,stuck
+end
+function A:OrderStuck(e) return type(e.savedAt)=='number' and (self.loadedAt or 0)-e.savedAt>=120 end
 -- The chat is not ready while the addon is still loading.
 function A:LaterMessage(text)
   if C_Timer and C_Timer.After then C_Timer.After(10,function() A:Message(text) end) else self:Message(text) end
@@ -145,7 +158,7 @@ function A:GetOrderOverview()
     -- Saved before this load: the Companion has (or is just) uploading it.
     local sent=(tonumber(e.createdAt) or 0)<(self.loadedAt or 0)
     rows[#rows+1]={title=A:Tr('Neu · %s'):format(e.createdAt and date(A:Tr('%d.%m. %H:%M'),e.createdAt) or ''),
-      status=sent and '|cff66ccff'..A:Tr('Unterwegs zur Website – Stand kommt beim nächsten Laden')..'|r'
+      status=self:OrderStuck(e) and '|cffff7a6a'..A:Tr('Noch nicht abgeholt – läuft der Companion am PC?')..'|r' or sent and '|cff66ccff'..A:Tr('Unterwegs zur Website – Stand kommt beim nächsten Laden')..'|r'
         or '|cffffaa44'..A:Tr('Wartet auf Übertragung (/reload)')..'|r',code=e.code}
   end end
   for _,f in ipairs(self.db and self.db.orderFailures or {}) do

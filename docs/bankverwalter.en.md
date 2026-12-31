@@ -79,6 +79,8 @@ When you close it, Banklord asks whether to transfer the sent orders to the webs
 - **List:** `/banklord bestellungen` shows all open orders.
 
 > New orders from the website appear in game after the next `/reload`, because WoW only reads addon data while loading.
+>
+> **Ordered on your main and switched to the bank character?** If **Orders** says “on their way to the website”, wait about half a minute and type `/reload`. If it says “not been collected yet”, check that the Companion is running. Main and bank character may be on different WoW accounts, as long as both play on the same PC in the same WoW installation.
 
 ## At the guild bank: withdraw
 

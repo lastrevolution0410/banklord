@@ -385,8 +385,22 @@ try {
         $autoQ=$db->prepare('SELECT enabled FROM guild_scan_automation WHERE guild_id=?');
         $autoQ->execute([$guildId]);
         $auto=(int)$autoQ->fetchColumn()===1;
-        $staged=(new ScanStaging($db))->stage($guildId,$actor,$candidate,$auto);
-        $peers=(new PeerRelay($db))->stage($guildId,$actor,$file);
+        // A scan or draft the server refuses (daily limit, superseded, no rights) must never hold back orders.
+        $skip=null;$peers=0;
+        try {
+            // A second WoW account on the same PC may still carry an older scan.
+            $newer=$db->prepare('SELECT 1 FROM stock_snapshots n WHERE n.guild_id=? AND n.observed_at>? AND NOT EXISTS
+                (SELECT 1 FROM scan_import_receipts r WHERE r.guild_id=n.guild_id AND r.source=? AND r.source_key=?) LIMIT 1');
+            $newer->execute([$guildId,gmdate('Y-m-d H:i:s',$candidate['observed_at']),$candidate['source'],$candidate['source_key']]);
+            if ($newer->fetchColumn()) throw new DomainError('SCAN_SUPERSEDED');
+            $staged=(new ScanStaging($db))->stage($guildId,$actor,$candidate,$auto);
+        } catch (DomainError $e) { $skip=substr($e->getMessage(),0,60); }
+        try { $peers=(new PeerRelay($db))->stage($guildId,$actor,$file); }
+        catch (DomainError|\InvalidArgumentException $e) { error_log('Banklord peer drafts: '.substr($e->getMessage(),0,60)); }
+        if ($skip!==null) {
+            $results=$ingame->processOutbox($guildId,$actor,$file,$record);
+            reply(200,['scan_skipped'=>$skip,'new_peer_drafts'=>$peers,'ingame_orders'=>(object)$results,'ingame_state'=>$withFeedback($ingame->state($guildId,$actor,$results,$managed))]);
+        }
         $autoResult=['status'=>'not_enabled'];
         if ($auto && $staged['status']==='archived') {
             $autoResult=['status'=>'already_archived'];

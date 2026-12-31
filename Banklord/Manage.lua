@@ -119,8 +119,8 @@ function A:OrderTrail()
   local st=type(Banklord_ServerState)=='table' and Banklord_ServerState or {}
   local n=#(self.db.orderOutbox or {})
   if n+#game+#failed==0 and not st.generatedAt then return '' end
-  return ('\n\n[Bestellungen] Weg=%s Verwalter=%s wartend=%d Website=%d im Spiel=%s Fehler=%s Stand vor %s min'):format(
-    self:OrdersViaWebsite() and 'Website' or 'Spiel',self:IsBankManager() and 'ja' or 'nein',n,#(st.orders or {}),
+  return ('\n\n[Bestellungen] Weg=%s Verwalter=%s wartend=%d nicht abgeholt=%d Website=%d im Spiel=%s Fehler=%s Stand vor %s min'):format(
+    self:OrdersViaWebsite() and 'Website' or 'Spiel',self:IsBankManager() and 'ja' or 'nein',n,select(2,self:OrdersOnTheWay()),#(st.orders or {}),
     #game>0 and table.concat(game,','):sub(1,120) or '-',#failed>0 and table.concat(failed,','):sub(1,120) or '-',
     st.generatedAt and tostring(math.floor((time()-st.generatedAt)/60)) or '?')
 end
@@ -381,20 +381,23 @@ end
 function A:OfferPickup()
   if self.pickupOffered or not (C_Timer and C_Timer.After) then return end
   self.pickupOffered=true
-  C_Timer.After(25,function()
-    if A.bankOpen or A.mailOpen then return end
+  local function offer()
+    -- Never cover the bank or the mailbox: ask again once they are closed.
+    if A.bankOpen or A.mailOpen then return C_Timer.After(15,offer) end
     local live=A:IsBankManager() and A:LiveNewOrders() or 0
     local mine=0
     for _,e in ipairs(A.db and A.db.orderOutbox or {}) do
       local at=tonumber(e.createdAt) or 0
-      if at<(A.loadedAt or 0) and at>time()-600 then mine=mine+1 end
+      -- Once per order: without a Companion the question would come back every time.
+      if at<(A.loadedAt or 0) and not e.offered then mine=mine+1;e.offered=true end
     end
     if live>0 then
       A:OfferReload(A:Tr('%d neue Bestellung(en) sind auf dem Weg ins Spiel. Jetzt laden, damit du sie entnehmen kannst?'):format(live))
     elseif mine>0 then
       A:OfferReload(A:Tr('Deine Bestellung ist unterwegs zur Website. Jetzt den neuen Stand laden?'))
     end
-  end)
+  end
+  C_Timer.After(25,offer)
 end
 
 local function lname(s) return (tostring(s or ''):gsub("[%s'%-]",''):lower()) end

@@ -20,6 +20,12 @@ Ideen ohne festen Termin. Wünsche gern über **Hilfe & Feedback → Idee vorsch
 
 ## Fertig
 
+### 1.17.2 – Bestellung kommt beim Bankcharakter an (31.12.2026)
+- **Main bestellt, Bankcharakter verschickt:** Der Companion bemerkt eine neue Bestellung jetzt nach wenigen Sekunden statt nach bis zu 15. Ist sie beim Umloggen noch unterwegs, steht das unter „Aufträge“, und Banklord bietet an, sie zu laden.
+- **Mehrere WoW-Accounts auf einem PC:** Der Companion überträgt jetzt alle Accounts derselben WoW-Installation. Bisher blieben Bestellungen vom zweiten Account liegen. Alte wartende Bestellungen können deshalb jetzt noch ankommen. Bitte storniere sie, wenn du sie nicht mehr brauchst.
+- **Abgelehnter Bankscan:** Nimmt die Website einen Scan nicht an, kommen die Bestellungen trotzdem durch.
+- **Companion läuft nicht?** Holt niemand die Bestellung ab, sagt Banklord das jetzt deutlich. Addon 0.21.2, Companion 0.18.0.
+
 ### 1.17.1 – Bestellungen verschwinden nicht mehr still (31.12.2026)
 - **Du siehst, was passiert ist:** Abgelehnte, stornierte und ausgegebene Bestellungen bleiben noch drei Tage im Warenkorb stehen. Zusätzlich steht das Ergebnis einmal im Chat.
 - **Nicht angenommen?** Der Grund steht jetzt immer dabei. Eine einzelne unlesbare Bestellung hält die anderen nicht mehr auf.

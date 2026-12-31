@@ -77,6 +77,8 @@ Beim Schließen fragt Banklord, ob es die verschickten Bestellungen an die Websi
 - **Liste:** `/banklord bestellungen` zeigt alle offenen Bestellungen.
 
 > Neue Bestellungen von der Website erscheinen im Spiel nach dem nächsten `/reload`, weil WoW Addon-Daten nur beim Laden einliest.
+>
+> **Mit dem Main bestellt und auf den Bankcharakter umgeloggt?** Steht unter **Aufträge** „gerade unterwegs zur Website“, warte etwa eine halbe Minute und gib `/reload` ein. Bei „noch nicht abgeholt“ prüfe, ob der Companion läuft. Main und Bankcharakter dürfen auf verschiedenen WoW-Accounts liegen, solange beide auf demselben PC in derselben WoW-Installation spielen.
 
 ## An der Gildenbank: entnehmen
 

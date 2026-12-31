@@ -265,6 +265,16 @@ do
     A.db.liveNotices={{at=time()+60,who='Kaelis'}};A.pickupOffered=nil;A:OfferPickup();A:OfferPickup()
     assert(#fns==1,'offered once per load');local ob,om=A.bankOpen,A.mailOpen;A.bankOpen,A.mailOpen=nil,nil;fns[1]();A.bankOpen,A.mailOpen=ob,om
     assert(shown and (shown:find('1 neue',1,true) or shown:find('1 new',1,true)),'manager is offered to load new orders: '..tostring(shown))
+    -- Order placed on the main, now on the bank character: never "no open orders" without a word.
+    A.db.liveNotices={};local ox,ol=A.db.orderOutbox,A.loadedAt;fns={};shown=nil;A.pickupOffered=nil;A.loadedAt=time()
+    A.db.orderOutbox={{clientKey='ig-1700000000-relog1',code='BL1|2589,1,x',createdAt=time()-5}}
+    local os=Banklord_ServerState.outbox;Banklord_ServerState.outbox={};A:ReconcileOrderOutbox();Banklord_ServerState.outbox=os
+    local way,stuck=A:OrdersOnTheWay();assert(way==1 and stuck==0,'order of the main is on its way')
+    A:OfferPickup();A.bankOpen=true;fns[1]();assert(not shown and #fns==2,'bank open: asks again later')
+    A.bankOpen,A.mailOpen=nil,nil;fns[2]();assert(shown,'offered once the bank is closed')
+    shown=nil;A.pickupOffered=nil;A:OfferPickup();fns[3]();assert(not shown,'offered once per order')
+    A.loadedAt=time()+200;way,stuck=A:OrdersOnTheWay();assert(way==1 and stuck==1,'not collected: says so')
+    A.db.orderOutbox,A.loadedAt,A.bankOpen,A.mailOpen=ox,ol,ob,om
     A.db.liveNotices={};A.OfferReload=oldOffer;C_Timer.After=oldAfter;A.pickupOffered=nil
   end
   A:UpdateMinimapBadge(false)

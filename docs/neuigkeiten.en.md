@@ -20,6 +20,12 @@ Ideas without a fixed date. Send wishes via **Help & feedback → Suggest an ide
 
 ## Done
 
+### 1.17.2 – Orders reach the bank character (31 Dec 2026)
+- **Main orders, bank character ships:** the Companion now notices a new order within a few seconds instead of up to 15. If it is still on its way when you switch characters, “Orders” says so and Banklord offers to load it.
+- **Several WoW accounts on one PC:** the Companion now uploads every account of the same WoW installation. Until now, orders from the second account were never sent. Old waiting orders may therefore still arrive. Please cancel them if you no longer need them.
+- **Refused bank scan:** if the website does not accept a scan, the orders still get through.
+- **Companion not running?** If nobody collects the order, Banklord now says so clearly. Addon 0.21.2, Companion 0.18.0.
+
 ### 1.17.1 – Orders no longer vanish silently (31 Dec 2026)
 - **See what happened:** rejected, cancelled and delivered orders stay in the cart tab for three days. The result is also shown once in chat.
 - **Not accepted?** The reason is now always shown. A single unreadable order no longer holds back the others.

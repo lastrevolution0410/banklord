@@ -86,10 +86,47 @@ func (p Profile) connections(primary string) []conn {
 	return out
 }
 
-// sourceGroup is every guild connection that reads the same Banklord.lua.
+// sourceGroup is one WoW installation: every guild connection that plays there
+// and the Banklord.lua of each WoW account in it. All accounts share the addon
+// folder, so they see the same connections and must all be uploaded.
 type sourceGroup struct {
-	source string
+	source string   // configured file, decides where the state is written
+	files  []string // source first, then the other WoW accounts
 	conns  []conn
+}
+
+// clientKey identifies the WoW installation of a Banklord.lua path.
+func clientKey(source string) string {
+	p := filepath.Clean(source)
+	accounts := filepath.Dir(filepath.Dir(filepath.Dir(p)))
+	if strings.EqualFold(filepath.Base(filepath.Dir(p)), "SavedVariables") && strings.EqualFold(filepath.Base(accounts), "Account") {
+		p = accounts
+	}
+	return strings.ToLower(p)
+}
+
+// accountFiles lists source and the Banklord.lua of the other WoW accounts of
+// the same installation that were used in the last 30 days.
+func accountFiles(source string) []string {
+	out := []string{source}
+	if clientKey(source) == strings.ToLower(filepath.Clean(source)) {
+		return out
+	}
+	accounts := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Clean(source))))
+	list, err := os.ReadDir(accounts)
+	if err != nil {
+		return out
+	}
+	for _, d := range list {
+		f := filepath.Join(accounts, d.Name(), "SavedVariables", "Banklord.lua")
+		if !d.IsDir() || strings.EqualFold(f, filepath.Clean(source)) {
+			continue
+		}
+		if st, err := os.Stat(f); err == nil && st.Mode().IsRegular() && time.Since(st.ModTime()) < 30*24*time.Hour && len(out) < 12 {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // bySource groups the connections per WoW installation, primary file first.
@@ -97,14 +134,37 @@ func (p Profile) bySource(primary string) []sourceGroup {
 	out := []sourceGroup{}
 	idx := map[string]int{}
 	for _, cn := range p.connections(primary) {
-		k := strings.ToLower(filepath.Clean(cn.p.Source))
+		k := clientKey(cn.p.Source)
 		i, ok := idx[k]
 		if !ok {
 			i = len(out)
 			idx[k] = i
-			out = append(out, sourceGroup{source: cn.p.Source})
+			out = append(out, sourceGroup{source: cn.p.Source, files: accountFiles(cn.p.Source)})
 		}
 		out[i].conns = append(out[i].conns, cn)
+	}
+	return out
+}
+
+// watched lists every file bySource would read, without opening any key.
+func (p Profile) watched() []string {
+	out := []string{}
+	seen := map[string]bool{}
+	add := func(source string) {
+		if source != "" && !seen[clientKey(source)] {
+			seen[clientKey(source)] = true
+			out = append(out, accountFiles(source)...)
+		}
+	}
+	if !p.Blocked {
+		add(p.Source)
+	}
+	for _, l := range p.Extra {
+		if l.Source != "" && !l.Blocked {
+			add(l.Source)
+		} else if !l.Blocked {
+			add(p.Source)
+		}
 	}
 	return out
 }
