@@ -2,7 +2,7 @@
 -- Read-only bank interaction detection; no protected actions or network requests.
 Banklord = Banklord or {}
 local A = Banklord
-A.version = "0.21.2"
+A.version = "0.21.3"
 A.bankOpen = false
 A.lastBankEvent = "noch keines" -- display-only default, translated in Debug()
 A.frame = CreateFrame("Frame")
@@ -266,6 +266,7 @@ function A:Debug()
   self:Message(A:Tr("DEBUG Quelle=%s, UI sichtbar=%s, letztes Bankereignis=%s"):format(
     tostring(self.bankDetection), tostring(uiVisible), A:Tr(tostring(self.lastBankEvent))))
   self:Message(A:Tr("DEBUG Fachinfo=%s, Scan ausstehend=%s"):format(tabInfo, tostring(self.pendingTab)))
+  self:Message("DEBUG " .. self:MemoryNote())
   if self.scanRun then
     self:Message(A:Tr("DEBUG Gesamtscan: %d/%d, Fach=%s, Versuch=%s"):format(self.scanRun.completed,
       #self.scanRun.queue, tostring(self.scanRun.currentTab), tostring(self.scanRun.retries)))

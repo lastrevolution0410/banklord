@@ -20,6 +20,10 @@ Ideas without a fixed date. Send wishes via **Help & feedback → Suggest an ide
 
 ## Done
 
+### 1.17.3 – Lighter “Items” window (31 Dec 2026)
+- **No more constant rebuilding:** if WoW could not load an item, the list was rebuilt every half second. Now this happens at most once per item.
+- **Check memory:** `/banklord debug` shows how much memory Banklord and all addons together use. Bug reports include the value too. Addon 0.21.3.
+
 ### 1.17.2 – Orders reach the bank character (31 Dec 2026)
 - **Main orders, bank character ships:** the Companion now notices a new order within a few seconds instead of up to 15. If it is still on its way when you switch characters, “Orders” says so and Banklord offers to load it.
 - **Several WoW accounts on one PC:** the Companion now uploads every account of the same WoW installation. Until now, orders from the second account were never sent. Old waiting orders may therefore still arrive. Please cancel them if you no longer need them.

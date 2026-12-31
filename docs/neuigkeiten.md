@@ -20,6 +20,10 @@ Ideen ohne festen Termin. Wünsche gern über **Hilfe & Feedback → Idee vorsch
 
 ## Fertig
 
+### 1.17.3 – Fenster „Gegenstände“ entlastet (31.12.2026)
+- **Kein Dauer-Neuaufbau mehr:** Konnte WoW einen Gegenstand nicht laden, hat sich die Liste alle halbe Sekunde neu aufgebaut. Jetzt passiert das höchstens einmal pro Gegenstand.
+- **Speicher prüfen:** `/banklord debug` zeigt, wie viel Speicher Banklord und alle Addons zusammen belegen. Der Wert steht auch in Fehlermeldungen. Addon 0.21.3.
+
 ### 1.17.2 – Bestellung kommt beim Bankcharakter an (31.12.2026)
 - **Main bestellt, Bankcharakter verschickt:** Der Companion bemerkt eine neue Bestellung jetzt nach wenigen Sekunden statt nach bis zu 15. Ist sie beim Umloggen noch unterwegs, steht das unter „Aufträge“, und Banklord bietet an, sie zu laden.
 - **Mehrere WoW-Accounts auf einem PC:** Der Companion überträgt jetzt alle Accounts derselben WoW-Installation. Bisher blieben Bestellungen vom zweiten Account liegen. Alte wartende Bestellungen können deshalb jetzt noch ankommen. Bitte storniere sie, wenn du sie nicht mehr brauchst.

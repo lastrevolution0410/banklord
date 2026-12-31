@@ -108,7 +108,18 @@ function A:TechnicalNote()
   for _,b in ipairs(self.db and type(self.db.blockedCalls)=='table' and self.db.blockedCalls or {}) do
     out[#out+1]=('%s @%s v%s%s%s'):format(b.call,b.step,tostring(b.version),b.gamepad and ' Controller' or '',b.combat and ' Kampf' or '')
   end
-  return (#out>0 and '\n\n[Technik] gesperrt: '..table.concat(out,'; ') or '')..self:OrderTrail()
+  return (#out>0 and '\n\n[Technik] gesperrt: '..table.concat(out,'; ') or '')..self:OrderTrail()..'\n\n[Speicher] '..self:MemoryNote()
+end
+-- Memory of Banklord and of all addons together, to tell who fills it.
+function A:MemoryNote()
+  local own
+  local update=UpdateAddOnMemoryUsage or (C_AddOns and C_AddOns.UpdateAddOnMemoryUsage)
+  local get=GetAddOnMemoryUsage or (C_AddOns and C_AddOns.GetAddOnMemoryUsage)
+  if type(update)=='function' and type(get)=='function' then
+    pcall(update);local ok,kb=pcall(get,'Banklord');own=ok and tonumber(kb) or nil
+  end
+  local ok,all=pcall(function() return collectgarbage('count') end)
+  return ('Banklord %s MB, alle Addons %s MB'):format(own and ('%.1f'):format(own/1024) or '?',ok and tonumber(all) and ('%.0f'):format(all/1024) or '?')
 end
 -- How orders travel on this PC: counts and states only, no names or items.
 function A:OrderTrail()

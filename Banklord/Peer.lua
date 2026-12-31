@@ -429,8 +429,12 @@ function A:StockItemLink(item)
     missing[item.itemID]=true
     if not nameFrame then
       nameFrame=CreateFrame('Frame');pcall(nameFrame.RegisterEvent,nameFrame,'GET_ITEM_INFO_RECEIVED')
-      nameFrame:SetScript('OnEvent',function(_,_,id)
-        if not missing[id] or nameFrame.queued then return end
+      nameFrame:SetScript('OnEvent',function(_,_,id,success)
+        -- One redraw per item at most: drawing asks for unknown items again, and the
+        -- client answers those with this event too (an endless redraw until 0.21.2).
+        if missing[id]~=true or success==false then return end
+        missing[id]='done'
+        if nameFrame.queued then return end
         nameFrame.queued=true
         after(.5,.5,function() nameFrame.queued=nil;if BanklordWindow and BanklordWindow:IsShown() then A:RefreshUI() end end)
       end)
