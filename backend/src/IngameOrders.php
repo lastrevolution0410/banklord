@@ -96,22 +96,25 @@ final class IngameOrders {
         }
         $entries=array_values(array_filter($entries,fn($e)=>self::forGuild($e['guild'],$record)));
         $orders=new Orders($this->db);$results=$bad;
-        $find=$this->db->prepare("SELECT gs.id FROM guild_stock gs JOIN items i ON i.id=gs.item_id
-            WHERE gs.guild_id=? AND i.wow_item_id=? AND i.variant_key=?");
+        $known=$this->db->prepare('SELECT id FROM orders WHERE guild_id=? AND user_id=? AND client_key=?');
         $role=$this->db->prepare("SELECT role FROM guild_memberships WHERE guild_id=? AND user_id=? AND status='active'");
         $role->execute([$guild,$user]);$manager=in_array($role->fetchColumn(),['admin','officer','bank_manager'],true);
         foreach ($entries as $entry) {
             // Accepted in game for a guild mate without Companion: managers only, and
             // that character is never linked to the manager's account.
             if ($entry['via'] && !$manager) {$results[$entry['client_key']]=['error'=>'FORBIDDEN'];continue;}
-            $lines=[];$missing=false;
+            // Already created: same answer, whatever the stock looks like by now.
+            $known->execute([$guild,$user,$entry['client_key']]);$id=$known->fetchColumn();
+            if ($id!==false) {$results[$entry['client_key']]=['order_id'=>(int)$id];continue;}
+            $lines=[];$missing=null;
             foreach (explode('|',substr($entry['code'],4)) as $part) {
                 [$itemId,$qty,$variant]=explode(',',$part,3);
-                $find->execute([$guild,(int)$itemId,$variant]);$stock=$find->fetchColumn();
-                if ($stock===false) {$missing=true;break;}
-                $lines[]=['stock_id'=>(int)$stock,'quantity'=>(int)$qty];
+                try { $stock=$this->stockFor($guild,(int)$itemId,$variant); }
+                catch (DomainError $e) {$missing=$e->getMessage();break;}
+                if ($stock===null) {$missing='UNKNOWN_ITEM';break;}
+                $lines[]=['stock_id'=>$stock,'quantity'=>(int)$qty];
             }
-            if ($missing) {$results[$entry['client_key']]=['error'=>'UNKNOWN_ITEM'];continue;}
+            if ($missing!==null) {$results[$entry['client_key']]=['error'=>$missing];continue;}
             $note='Ingame'.($entry['character']!==''?' ('.$entry['character'].')':'').($entry['note']!==''?': '.$entry['note']:'');
             try {
                 $id=$orders->create($guild,$user,$entry['client_key'],$lines,mb_substr($note,0,500),$entry['urgent']);
@@ -125,6 +128,54 @@ final class IngameOrders {
             }
         }
         return $results;
+    }
+
+    /**
+     * Stock row for an ordered item. An item that is only in an uploaded scan nobody
+     * has released yet gets an empty row: the order arrives and the bank manager
+     * decides, while the stock itself still changes only through a released scan.
+     */
+    private function stockFor(int $guild, int $itemId, string $variant): ?int {
+        $identity=StockReconciliation::itemIdentity($variant);
+        $find=function() use ($guild,$itemId,$variant,$identity): ?int {
+            $s=$this->db->prepare('SELECT gs.id,i.variant_key,CAST(gs.physical_qty AS SIGNED)-CAST(gs.reserved_qty AS SIGNED)-CAST(gs.viewonly_qty AS SIGNED) AS free
+                FROM guild_stock gs JOIN items i ON i.id=gs.item_id WHERE gs.guild_id=? AND i.wow_item_id=? ORDER BY gs.id');
+            $s->execute([$guild,$itemId]);$best=null;$rank=null;
+            foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                if (StockReconciliation::itemIdentity((string)$row['variant_key'])!==$identity) continue;
+                $r=[max(0,(int)$row['free']),$row['variant_key']===$variant?1:0];
+                if ($rank===null || $r>$rank) {$best=(int)$row['id'];$rank=$r;}
+            }
+            return $best;
+        };
+        if (($id=$find())!==null) return $id;
+        $s=$this->db->prepare('SELECT l.snapshot_id,l.variant_key,l.item_name,l.tab_no FROM snapshot_source_lines l JOIN stock_snapshots s ON s.id=l.snapshot_id
+            WHERE s.guild_id=? AND l.wow_item_id=? ORDER BY s.id DESC,l.tab_no,l.slot_no');
+        $s->execute([$guild,$itemId]);
+        $view=(new OrderRules($this->db))->get($guild)['viewonly_tabs'];$scan=null;$line=null;$hidden=false;
+        foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (StockReconciliation::itemIdentity((string)$row['variant_key'])!==$identity) continue;
+            if ($scan!==null && $scan!==(int)$row['snapshot_id']) break;
+            $scan=(int)$row['snapshot_id'];
+            if (in_array((int)$row['tab_no'],$view,true)) $hidden=true; else {$line=$row;break;}
+        }
+        if ($line===null) {
+            if ($hidden) throw new DomainError('VIEW_ONLY_STOCK');
+            return null;
+        }
+        $this->db->beginTransaction();
+        try {
+            // Same lock as the scan release, so both never create the row at once.
+            $g=$this->db->prepare('SELECT wow_flavor FROM guilds WHERE id=? FOR UPDATE');$g->execute([$guild]);$flavor=$g->fetchColumn();
+            $id=$find();
+            if ($id===null) {
+                $this->db->prepare('INSERT INTO items (wow_flavor,wow_item_id,variant_key,name) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)')
+                    ->execute([$flavor,$itemId,$line['variant_key'],$line['item_name']]);
+                $this->db->prepare("INSERT INTO guild_stock (guild_id,item_id,confidence) VALUES (?,?,'unknown')")->execute([$guild,(int)$this->db->lastInsertId()]);
+                $id=(int)$this->db->lastInsertId();
+            }
+            $this->db->commit();return $id;
+        } catch (\Throwable $e) {if ($this->db->inTransaction()) $this->db->rollBack();throw $e;}
     }
 
     /** Links an in-game character ("Name-Realm") to the uploading account once. */

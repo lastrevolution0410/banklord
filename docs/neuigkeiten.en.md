@@ -20,6 +20,11 @@ Ideas without a fixed date. Send wishes via **Help & feedback → Suggest an ide
 
 ## Done
 
+### 1.17.4 – “Item unknown on the server” fixed (31 Dec 2026)
+- **Orders arrive even if the bank scan has not been released yet.** Until now the website refused them. The stock itself still only changes once the scan is released.
+- **Same item, different character:** WoW writes the character's level into every item link. Banklord now recognises the item anyway. This used to prevent orders and could block new scans.
+- **No scan yet?** The order is no longer lost. It waits for up to three days and is sent again by itself after the next bank scan. Addon 0.21.4.
+
 ### 1.17.3 – Lighter “Items” window (31 Dec 2026)
 - **No more constant rebuilding:** if WoW could not load an item, the list was rebuilt every half second. Now this happens at most once per item.
 - **Check memory:** `/banklord debug` shows how much memory Banklord and all addons together use. Bug reports include the value too. Addon 0.21.3.

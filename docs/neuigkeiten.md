@@ -20,6 +20,11 @@ Ideen ohne festen Termin. Wünsche gern über **Hilfe & Feedback → Idee vorsch
 
 ## Fertig
 
+### 1.17.4 – „Gegenstand auf dem Server unbekannt“ behoben (31.12.2026)
+- **Bestellung kommt an, auch wenn der Bankscan noch nicht freigegeben ist.** Bisher hat die Website sie abgelehnt. Der Bestand selbst ändert sich weiterhin erst mit der Freigabe.
+- **Gleicher Gegenstand, anderer Charakter:** WoW schreibt die Stufe des Charakters in jeden Gegenstandslink. Banklord erkennt den Gegenstand jetzt trotzdem wieder. Das hat vorher Bestellungen verhindert und konnte neue Scans blockieren.
+- **Kein Scan vorhanden?** Die Bestellung geht nicht mehr verloren. Sie wartet bis zu drei Tage und wird nach dem nächsten Bankscan von selbst nachgereicht. Addon 0.21.4.
+
 ### 1.17.3 – Fenster „Gegenstände“ entlastet (31.12.2026)
 - **Kein Dauer-Neuaufbau mehr:** Konnte WoW einen Gegenstand nicht laden, hat sich die Liste alle halbe Sekunde neu aufgebaut. Jetzt passiert das höchstens einmal pro Gegenstand.
 - **Speicher prüfen:** `/banklord debug` zeigt, wie viel Speicher Banklord und alle Addons zusammen belegen. Der Wert steht auch in Fehlermeldungen. Addon 0.21.3.

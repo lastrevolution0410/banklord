@@ -10,6 +10,7 @@
 - [Do I have to update anything before playing?](#do-i-have-to-update-anything-before-playing)
 
 **Usage**
+- [My order is “waiting for the next bank scan” – what now?](#my-order-is-waiting-for-the-next-bank-scan--what-now)
 - [Why do I have to `/reload` so often?](#why-do-i-have-to-reload-so-often)
 - [Why is the stock not live?](#why-is-the-stock-not-live)
 - [Does Banklord work with WoW Forever?](#does-banklord-work-with-wow-forever)
@@ -43,6 +44,12 @@ For ordering in game with automatic transfer: yes. Without the Companion you can
 ### Do I have to update anything before playing?
 
 No. The Updater keeps addon and Companion up to date automatically in the background – when Windows starts, continuously for new releases, and right after WoW closes. Just start WoW as usual through Battle.net.
+
+### My order is “waiting for the next bank scan” – what now?
+
+The website does not know the item yet because it has no matching bank scan. A bank manager opens the guild bank once, waits for the scan and types `/reload`. Your order is then sent again by itself the next time you load.
+
+Tip for admins: under **Inventory → Auto-approval** the website takes over new scans by itself.
 
 ### Why do I have to `/reload` so often?
 

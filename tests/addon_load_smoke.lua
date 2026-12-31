@@ -123,6 +123,16 @@ assert(#A:GetOrderOverview()==1,'pending order must be listed')
 Banklord_ServerState={generatedAt=time(),orders={{id=42,clientKey=queued.clientKey,status='reserved',createdAt=time(),
   lines={{itemId=2589,name='Leinenstoff',requested=5,approved=5,fulfilled=0,decision='approved'}}}},outbox={}}
 A.db.orderOutbox[2]={clientKey='ig-1-zzzzzz',code='BL1|1,1,item:1:',createdAt=time()}
+do -- unknown item: the order is kept and sent again instead of being lost
+  local state,keep=Banklord_ServerState,A.db.orderOutbox
+  Banklord_ServerState={generatedAt=time(),orders={},outbox={['ig-1-zzzzzz']={error='UNKNOWN_ITEM'}}}
+  A.db.orderOutbox={{clientKey='ig-1-zzzzzz',code='BL1|1,1,item:1:',createdAt=time()}};A:ReconcileOrderOutbox();A:ReconcileOrderOutbox()
+  local e=A.db.orderOutbox[1];assert(e and e.waitScan and e.loads==2 and #A.db.orderFailures==0,'order waits for the next scan')
+  local n,stuck,scan=A:OrdersOnTheWay();assert(n==1 and stuck==0 and scan==1,'counted as waiting for a scan')
+  local row=A:GetOrderOverview()[1];assert(row.waiting=='ig-1-zzzzzz' and A:DropWaitingOrder(row.waiting) and #A.db.orderOutbox==0,'can be withdrawn')
+  Banklord_ServerState,A.db.orderOutbox=state,keep
+end
+A.db.orderOutbox[2].createdAt=time()-4*86400
 Banklord_ServerState.outbox['ig-1-zzzzzz']={error='UNKNOWN_ITEM'}
 A:ReconcileOrderOutbox()
 SEEN_TEXT={};local okr,errr=pcall(A.RefreshUI,A);assert(okr,errr)

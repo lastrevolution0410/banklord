@@ -710,6 +710,7 @@ for i=1,6 do
   r:SetScript('OnLeave',function()if GameTooltip then GameTooltip:Hide()end end)
   r:SetScript('OnClick',function(self)
     if self.row and self.row.failure then A:DismissOrderFailures();A:RefreshUI()
+    elseif self.row and self.row.waiting then A:DropWaitingOrder(self.row.waiting);A:RefreshUI()
     elseif self.row and self.row.game then A:CancelGameOrder(self.row.game)
     elseif self.row and self.row.order and A:IsCancellable(self.row.order) then A:CancelOwnOrder(self.row.order.id) end
   end)
@@ -1297,8 +1298,10 @@ function A:RefreshUI()
       else r:Hide() end
     end
     local live=self:LiveNewOrders()
-    local way,stuck=self:OrdersOnTheWay()
-    ob.empty:SetText(#orders==0 and (way>0 and (stuck>0
+    local way,stuck,scans=self:OrdersOnTheWay()
+    ob.empty:SetText(#orders==0 and (way>0 and (scans>0
+      and A:Tr('%d Bestellung(en) warten auf eine neue Inventur.\n\nBitte einmal die Gildenbank öffnen, den Scan abwarten und /reload eingeben.'):format(scans)
+      or stuck>0
       and A:Tr('%d Bestellung(en) von diesem PC wurden noch nicht abgeholt.\n\nBitte prüfe, ob der Companion läuft. Danach /reload eingeben.'):format(way)
       or A:Tr('%d Bestellung(en) von diesem PC sind gerade unterwegs zur Website.\n\nWarte etwa eine halbe Minute und gib dann /reload ein.'):format(way)) or A:Tr('Keine offenen Bestellungen.')..
       (live>0 and '\n\n'..A:Tr('%d neue Bestellung(en) im Spiel – sichtbar nach /reload.'):format(live) or '')) or '')

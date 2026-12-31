@@ -10,6 +10,7 @@
 - [Muss ich vor dem Spielen etwas aktualisieren?](#muss-ich-vor-dem-spielen-etwas-aktualisieren)
 
 **Benutzung**
+- [Meine Bestellung „wartet auf die nächste Inventur“ – was tun?](#meine-bestellung-wartet-auf-die-nächste-inventur--was-tun)
 - [Warum muss ich so oft `/reload` machen?](#warum-muss-ich-so-oft-reload-machen)
 - [Warum ist der Bestand nicht live?](#warum-ist-der-bestand-nicht-live)
 - [Funktioniert Banklord mit WoW Forever?](#funktioniert-banklord-mit-wow-forever)
@@ -43,6 +44,12 @@ Für das Bestellen im Spiel mit automatischer Übertragung: ja. Ohne Companion k
 ### Muss ich vor dem Spielen etwas aktualisieren?
 
 Nein. Der Updater hält Addon und Companion im Hintergrund automatisch aktuell – beim Windows-Start, laufend auf neue Veröffentlichungen und direkt nach dem Beenden von WoW. Starte WoW einfach wie immer über Battle.net.
+
+### Meine Bestellung „wartet auf die nächste Inventur“ – was tun?
+
+Die Website kennt den Gegenstand noch nicht, weil ihr noch kein passender Bankscan vorliegt. Ein Bankverwalter öffnet einmal die Gildenbank, wartet den Scan ab und gibt `/reload` ein. Deine Bestellung wird danach von selbst nachgereicht, sobald du das nächste Mal lädst.
+
+Tipp für Admins: Unter **Inventur → Automatische Freigabe** übernimmt die Website neue Scans von selbst.
 
 ### Warum muss ich so oft `/reload` machen?
 

@@ -12,6 +12,21 @@ final class StockReconciliation
 
     public function __construct(private readonly PDO $db) {}
 
+    /**
+     * The same item without what WoW adds per viewer: item links carry the level and
+     * specialisation of the character who looked, and a serial number per stack.
+     * Enchantment, gems, random suffix and bonus fields stay part of the identity.
+     */
+    public static function itemIdentity(string $key): string
+    {
+        $f=array_map(static fn($v)=>$v===''?'0':$v,explode(':',$key));
+        // item, id, enchant, 4 gems, suffix, serial, level, specialisation, ...
+        if (($f[7]??'0')==='0' && isset($f[8])) $f[8]='0';
+        foreach ([9,10] as $i) if (isset($f[$i])) $f[$i]='0';
+        while (count($f)>2 && end($f)==='0') array_pop($f);
+        return implode(':',$f);
+    }
+
     /** Advisory preview only. confirm() repeats all checks under the guild row lock.
      * Never use this read-only result as authorization or as permission to bypass a conflict. */
     public function inspect(int $guild, int $snapshotId): array
@@ -104,12 +119,23 @@ final class StockReconciliation
             if (count($sums)>5000) throw new DomainError('SNAPSHOT_LIMIT');
             $insertItem=$this->db->prepare("INSERT INTO items (wow_flavor,wow_item_id,variant_key,name) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)");
             $itemStocks=[];$viewonly=[];
+            // Another character's scan names the same item differently: book it on the stock
+            // the guild already has (reserved ones first) instead of opening a second one.
+            $known=[];
+            $k=$this->db->prepare('SELECT gs.item_id,i.variant_key FROM guild_stock gs JOIN items i ON i.id=gs.item_id WHERE gs.guild_id=? ORDER BY gs.reserved_qty>0 DESC,gs.physical_qty>0 DESC,gs.id');
+            $k->execute([$guild]);
+            foreach ($k->fetchAll() as $row) $known[self::itemIdentity((string)$row['variant_key'])]??=(int)$row['item_id'];
             foreach ($sums as $entry) {
                 $qty=(int)$entry['quantity'];
                 if($qty<=0 || $qty>1000000)throw new DomainError('SNAPSHOT_QUANTITY');
-                $insertItem->execute([$gr['wow_flavor'],(int)$entry['wow_item_id'],$entry['variant_key'],$entry['item_name']]);
-                $itemStocks[(int)$this->db->lastInsertId()]=$qty;
-                $viewonly[(int)$this->db->lastInsertId()]=min($qty,(int)$entry['viewonly']);
+                $identity=self::itemIdentity((string)$entry['variant_key']);
+                if (!isset($known[$identity])) {
+                    $insertItem->execute([$gr['wow_flavor'],(int)$entry['wow_item_id'],$entry['variant_key'],$entry['item_name']]);
+                    $known[$identity]=(int)$this->db->lastInsertId();
+                }
+                $itemId=$known[$identity];
+                $itemStocks[$itemId]=($itemStocks[$itemId]??0)+$qty;
+                $viewonly[$itemId]=($viewonly[$itemId]??0)+min($qty,(int)$entry['viewonly']);
             }
             // Lock all existing stock before updating to prevent overselling between reconciliation and approval.
             $existing=$this->db->prepare('SELECT id,item_id,physical_qty,reserved_qty,observed_at FROM guild_stock WHERE guild_id=? ORDER BY id FOR UPDATE');

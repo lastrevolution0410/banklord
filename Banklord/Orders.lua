@@ -33,6 +33,8 @@ local ERRORS={
 }
 local function reason(e) return ERRORS[e] and A:Tr(ERRORS[e]) or tostring(e or A:Tr('Fehler')) end
 local RECENT=3*86400
+-- The website does not know the item yet: the order waits for the next bank scan.
+local function waitsForScan(e,r) return type(r)=='table' and r.error=='UNKNOWN_ITEM' and time()-(tonumber(e.createdAt) or 0)<RECENT end
 
 local function randomTag()
   local chars='abcdefghijklmnopqrstuvwxyz0123456789'
@@ -92,14 +94,20 @@ function A:ReconcileOrderOutbox()
   local results=type(st.outbox)=='table' and st.outbox or {}
   self.db.orderFailures=self.db.orderFailures or {}
   local outbox=self.db.orderOutbox or {}
-  for _,e in ipairs(outbox) do if type(e)=='table' then e.savedAt=e.savedAt or time() end end -- first load after ordering
+  for _,e in ipairs(outbox) do if type(e)=='table' then e.savedAt=e.savedAt or time();e.loads=(tonumber(e.loads) or 0)+1 end end -- first load after ordering
   for i=#outbox,1,-1 do
     local e=outbox[i]
     local key=type(e)=='table' and e.clientKey
     local r=key and results[key]
     local num=key and (known[key] and known[key].id or type(r)=='table' and r.orderId)
-    if type(e)=='table' and e.via and (num or type(r)=='table' and r.error) then self:AcceptedOrderAnswered(e,num,r and r.error) end
+    local wait=type(e)=='table' and key and not num and waitsForScan(e,r)
+    if wait and not e.waitScan then
+      e.waitScan=true
+      self:LaterMessage(A:Tr('Deine Bestellung wartet: Die Website kennt den Gegenstand noch nicht. Bitte einmal die Gildenbank öffnen, den Scan abwarten und /reload eingeben. Sie wird dann von selbst nachgereicht.'))
+    end
+    if not wait and type(e)=='table' and e.via and (num or type(r)=='table' and r.error) then self:AcceptedOrderAnswered(e,num,r and r.error) end
     if not key then table.remove(outbox,i)
+    elseif wait then -- sent again with every upload
     elseif known[key] or (type(r)=='table' and r.orderId) then table.remove(outbox,i)
     elseif type(r)=='table' and type(r.error)=='string' and e.via then table.remove(outbox,i)
     elseif type(r)=='table' and type(r.error)=='string' then
@@ -131,13 +139,16 @@ end
 -- Orders of this guild placed on this PC (any character) that the website has
 -- not answered yet; stuck = nobody collected them for two minutes or more.
 function A:OrdersOnTheWay()
-  local n,stuck=0,0
+  local n,stuck,scan=0,0,0
   for _,e in ipairs(self.db and self.db.orderOutbox or {}) do
     if type(e)=='table' and not e.via and A.SameGuild(e) then
-      n=n+1;if self:OrderStuck(e) then stuck=stuck+1 end
+      n=n+1;if e.waitScan then scan=scan+1 elseif self:OrderStuck(e) then stuck=stuck+1 end
     end
   end
-  return n,stuck
+  return n,stuck,scan
+end
+function A:DropWaitingOrder(key)
+  for i,e in ipairs(self.db and self.db.orderOutbox or {}) do if e.clientKey==key then table.remove(self.db.orderOutbox,i);return true end end
 end
 function A:OrderStuck(e) return type(e.savedAt)=='number' and (self.loadedAt or 0)-e.savedAt>=120 end
 -- The chat is not ready while the addon is still loading.
@@ -158,7 +169,8 @@ function A:GetOrderOverview()
     -- Saved before this load: the Companion has (or is just) uploading it.
     local sent=(tonumber(e.createdAt) or 0)<(self.loadedAt or 0)
     rows[#rows+1]={title=A:Tr('Neu · %s'):format(e.createdAt and date(A:Tr('%d.%m. %H:%M'),e.createdAt) or ''),
-      status=self:OrderStuck(e) and '|cffff7a6a'..A:Tr('Noch nicht abgeholt – läuft der Companion am PC?')..'|r' or sent and '|cff66ccff'..A:Tr('Unterwegs zur Website – Stand kommt beim nächsten Laden')..'|r'
+      waiting=e.waitScan and e.clientKey or nil,
+      status=e.waitScan and '|cffffaa44'..A:Tr('Wartet auf die nächste Inventur')..'|r' or self:OrderStuck(e) and '|cffff7a6a'..A:Tr('Noch nicht abgeholt – läuft der Companion am PC?')..'|r' or sent and '|cff66ccff'..A:Tr('Unterwegs zur Website – Stand kommt beim nächsten Laden')..'|r'
         or '|cffffaa44'..A:Tr('Wartet auf Übertragung (/reload)')..'|r',code=e.code}
   end end
   for _,f in ipairs(self.db and self.db.orderFailures or {}) do
@@ -215,6 +227,7 @@ function A:ShowOrderTooltip(owner,row)
       GameTooltip:AddDoubleLine(name,A:Tr('%s Stück'):format(qty or '?'),.98,.97,.92,.87,.84,.78)
     end
     if row.failure then GameTooltip:AddLine(A:Tr('Rechtsklick in der Liste entfernt die Meldungen.'),.87,.84,.78,true) end
+    if row.waiting then GameTooltip:AddLine(A:Tr('Rechtsklick: Bestellung zurückziehen.'),.87,.84,.78,true) end
     if row.game then GameTooltip:AddLine(A:Tr(row.open and 'Rechtsklick: Bestellung zurückziehen.' or 'Rechtsklick: aus der Liste entfernen.'),.87,.84,.78,true) end
   elseif row.failure then
     GameTooltip:AddLine(A:Tr('Rechtsklick in der Liste entfernt die Meldungen.'),.87,.84,.78,true)

@@ -15,6 +15,8 @@ $db->exec("INSERT INTO guilds (name,realm) VALUES ('Demo Guild','Everlook')"); $
 $mkUser=function(string $role) use($db,$g){ static $n=0;$n++;
   $db->prepare("INSERT INTO users (email,password_hash,display_name) VALUES (?,?,?)")->execute(["io$g-$n@x.invalid",'x',"U$n"]); $u=(int)$db->lastInsertId();
   $db->prepare("INSERT INTO guild_memberships (guild_id,user_id,role) VALUES (?,?,?)")->execute([$g,$u,$role]); return $u; };
+$mkUser0=function(int $guild,string $role) use($db){ $db->prepare("INSERT INTO users (email,password_hash,display_name) VALUES (?,'x','Boss')")->execute(["boss$guild@x.invalid"]); $u=(int)$db->lastInsertId();
+  $db->prepare("INSERT INTO guild_memberships (guild_id,user_id,role) VALUES (?,?,?)")->execute([$guild,$u,$role]); return $u; };
 $manager=$mkUser('bank_manager'); $member=$mkUser('member');
 // Stock via a confirmed scan.
 $db->prepare("INSERT INTO stock_snapshots (guild_id,source,source_key,observed_at) VALUES (?,'banklord-savedvariables-v2',?,?)")->execute([$g,"window-v1-io-$g",gmdate('Y-m-d H:i:s',time()-60)]);
@@ -177,6 +179,30 @@ $ok(($r['auto_reconcile']['status']??'')==='reconciled','manager scan reconciled
 $ok(($r['auto_reconcile']['status']??'')==='already_reconciled','same scan again is not booked twice: '.json_encode($r['auto_reconcile']??$r));
 [$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$m2tok,"BanklordDB = {[\"schemaVersion\"]=2,}\n");
 $ok($st===200 && isset($r['scan_skipped']) && !isset($r['import']),'upload without scan still succeeds');
+// Scan uploaded but not released: the order still reaches the bank manager.
+$g2=$g; $db->exec("INSERT INTO guilds (name,realm) VALUES ('Demo Guild','Everlook')"); $g=(int)$db->lastInsertId();
+$boss=$mkUser0($g,'bank_manager'); $btok=(new BridgeTokens($db))->issueMemberOrders($g,$boss,'Bank-PC-3')['token'];
+$lvl=fn(string $file,int $level)=>str_replace('item:2589:0:0:0:0:0:0:0:0','item:2589::::::::'.$level.':::::',$file);
+$ord=fn(string $file,string $key,int $level)=>preg_replace('/^BanklordDB = \{/','BanklordDB = {["orderOutbox"]={{["clientKey"]="'.$key.'",["code"]="BL1|2589,1,item:2589::::::::'.$level.':::::",["character"]="Main-Everlook",["note"]="",["createdAt"]='.$now.'}},',$file);
+[$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$btok,$ord("BanklordDB = {}\n","ig-$now-noscan",60));
+$ok(($r['ingame_orders']["ig-$now-noscan"]['error']??'')==='UNKNOWN_ITEM','no scan at all: item unknown '.json_encode($r));
+[$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$btok,$ord($lvl($scanFile(9),1),"ig-$now-noscan",60));
+$oidP=$r['ingame_orders']["ig-$now-noscan"]['order_id']??0;
+$ok($oidP>0 && ($r['import']['status']??'')==='pending' && in_array($oidP,array_column($r['ingame_state']['manage']??[],'id'),true),'order accepted although the scan is not released, and by a character of another level '.json_encode($r));
+$q=$db->prepare('SELECT COUNT(*),SUM(physical_qty) FROM guild_stock WHERE guild_id=?');$q->execute([$g]);
+$ok($q->fetch(PDO::FETCH_NUM)==[1,0],'stock stays untouched until the scan is released');
+$sid=(int)$r['import']['id'];(new StockReconciliation($db))->confirm($g,$boss,$sid);$q->execute([$g]);
+$ok($q->fetch(PDO::FETCH_NUM)==[1,9],'released scan fills the same stock row');
+$db->prepare('UPDATE guild_stock SET reserved_qty=4 WHERE guild_id=?')->execute([$g]);
+$db->prepare("UPDATE stock_snapshots SET observed_at=observed_at-INTERVAL 60 SECOND WHERE guild_id=?")->execute([$g]);
+$db->prepare("UPDATE guild_stock SET observed_at=observed_at-INTERVAL 60 SECOND WHERE guild_id=?")->execute([$g]);
+[$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$btok,$ord($lvl($scanFile(8),70),"ig-$now-noscan",60));
+$ok(($r['ingame_orders']["ig-$now-noscan"]['order_id']??0)===$oidP,'sent again: same order');
+(new StockReconciliation($db))->confirm($g,$boss,(int)$r['import']['id']);$q->execute([$g]);
+$ok($q->fetch(PDO::FETCH_NUM)==[1,8],'scan of another character updates the reserved item instead of blocking');
+$id=fn($k)=>StockReconciliation::itemIdentity($k);
+$ok($id('item:5::::::::1:::::')===$id('item:5:0:0:0:0:0:0:77:60:71') && $id('item:5:9:::::::1')!==$id('item:5::::::::1') && $id('item:5::::::-12:7:1')!==$id('item:5::::::-12:8:1'),'level and serial ignored, enchantment and suffix kept');
+$g=$g2;
 // A refused scan never holds back the orders in the same file.
 $withOrder=fn(string $file,string $key)=>preg_replace('/^BanklordDB = \{/','BanklordDB = {["orderOutbox"]={{["clientKey"]="'.$key.'",["code"]="BL1|2589,1,item:2589:0:0:0:0:0:0:0:0",["character"]="Main-Everlook",["note"]="",["createdAt"]='.$now.'}},',$file);
 $old=str_replace([(string)(time()-5),(string)(time()-20),(string)(time()-10)],[(string)(time()-86405),(string)(time()-86420),(string)(time()-86410)],$scanFile(3));
