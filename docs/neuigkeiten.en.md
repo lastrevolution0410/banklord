@@ -20,6 +20,11 @@ Ideas without a fixed date. Send wishes via **Help & feedback → Suggest an ide
 
 ## Done
 
+### 1.17.5 – Bank scans are always applied automatically (31 Dec 2026)
+- **No more approving:** open the guild bank, `/reload`, done. The stock on the website is up to date right away, in every guild.
+- **The switch, password and extra code for it are gone.** Connected PCs simply keep working.
+- **The safeguard stays:** if more than a third of the stock is suddenly missing or a scan conflicts with reservations, Banklord asks under **Inventory scan**.
+
 ### 1.17.4 – “Item unknown on the server” fixed (31 Dec 2026)
 - **Orders arrive even if the bank scan has not been released yet.** Until now the website refused them. The stock itself still only changes once the scan is released.
 - **Same item, different character:** WoW writes the character's level into every item link. Banklord now recognises the item anyway. This used to prevent orders and could block new scans.

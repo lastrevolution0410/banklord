@@ -77,43 +77,6 @@ final class BridgeTokens
         return (int)$row['created_by'];
     }
 
-    /** Only an administrator, with fresh password confirmation, may opt into
-     * automatic application. The new token has a visibly different scope.
-     * Existing scan.stage tokens never inherit reconciliation authority. */
-    public function configureAutomation(int $guild,int $actor,string $password,bool $enable,string $label=''): array
-    {
-        $this->db->beginTransaction();
-        try {
-            $role=$this->db->prepare("SELECT role FROM guild_memberships WHERE guild_id=? AND user_id=? AND status='active' FOR UPDATE");
-            $role->execute([$guild,$actor]);
-            if ($role->fetchColumn()!=='admin') throw new DomainError('FORBIDDEN');
-            $pw=$this->db->prepare('SELECT password_hash FROM users WHERE id=?');$pw->execute([$actor]);
-            $stored=$pw->fetchColumn();
-            if (!is_string($stored) || !password_verify($password,$stored)) throw new DomainError('REAUTH_FAILED');
-            // Disable old automatic credentials on each state transition. No
-            // revoked token can silently regain power after re-enabling.
-            $this->db->prepare("UPDATE bridge_tokens SET revoked_at=UTC_TIMESTAMP() WHERE guild_id=? AND scope='scan.auto' AND revoked_at IS NULL")->execute([$guild]);
-            $issued=null;
-            if ($enable) {
-                $label=trim($label);
-                if ($label==='' || mb_strlen($label)>80) throw new DomainError('INVALID_TOKEN_LABEL');
-                $q=$this->db->prepare('SELECT COUNT(*) FROM bridge_tokens WHERE guild_id=? AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP()');
-                $q->execute([$guild]);if ((int)$q->fetchColumn()>=5) throw new DomainError('BRIDGE_TOKEN_LIMIT');
-                $plain='bl1_'.bin2hex(random_bytes(32));
-                $ins=$this->db->prepare("INSERT INTO bridge_tokens (guild_id,created_by,label,token_hash,scope,expires_at) VALUES (?,?,?,?,'scan.auto',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 90 DAY))");
-                $ins->execute([$guild,$actor,$label,hash('sha256',$plain)]);
-                $issued=['id'=>(int)$this->db->lastInsertId(),'token'=>$plain,'scope'=>'scan.auto','expires_in_days'=>90];
-            }
-            $up=$this->db->prepare("INSERT INTO guild_scan_automation (guild_id,enabled,enabled_by,enabled_at,disabled_at) VALUES (?,?,?,IF(?=1,UTC_TIMESTAMP(),NULL),IF(?=0,UTC_TIMESTAMP(),NULL)) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),enabled_by=VALUES(enabled_by),enabled_at=VALUES(enabled_at),disabled_at=VALUES(disabled_at)");
-            $up->execute([$guild,$enable?1:0,$actor,$enable?1:0,$enable?1:0]);
-            $act=$enable?'scan.automation.enabled':'scan.automation.disabled';
-            $a=$this->db->prepare('INSERT INTO audit_events (guild_id,actor_user_id,action,entity_type,entity_id,details_json) VALUES (?,?,?,?,?,?)');
-            $a->execute([$guild,$actor,$act,'guild',$guild,json_encode(['auto_token_issued'=>$issued!==null,'human_opt_in'=>true],JSON_THROW_ON_ERROR)]);
-            $this->db->commit();
-            return ['enabled'=>$enable,'credential'=>$issued];
-        }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
-    }
-
     /** Authentication + scope are independent of client-provided characters. */
     public function authorizeScoped(int $guild,string $token): array
     {

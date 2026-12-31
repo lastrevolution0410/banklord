@@ -89,7 +89,7 @@ Beim Schließen fragt Banklord, ob es die verschickten Bestellungen an die Websi
 
 Das Fenster lässt sich verschieben und merkt sich seine Position.
 
-> **Bestand aktualisieren:** Beim Öffnen der Gildenbank scannt Banklord automatisch alle Fächer. Nach `/reload` oder Logout lädt der Companion den Scan hoch. Hat ein Admin unter **Inventur → Automatische Freigabe** den automatischen Abgleich eingeschaltet, übernimmt die Website den Scan jedes Bankverwalters, Offiziers und Admins sofort; sonst wartet er unter **Inventur** auf Bestätigung: **„Jetzt prüfen“**, Liste mit der Bank vergleichen, Passwort eingeben, Haken setzen, **„Bestand übernehmen“**.
+> **Bestand aktualisieren:** Gildenbank öffnen, kurz warten, `/reload` oder ausloggen. Mehr nicht. Banklord liest alle Fächer ein, der Companion lädt den Scan hoch, und die Website übernimmt ihn sofort. Das gilt für jeden Bankverwalter, Offizier und Admin. Nur wenn ein Scan ungewöhnlich aussieht, zum Beispiel weil plötzlich mehr als ein Drittel fehlt, fragt Banklord unter **Inventur** nach: **„Jetzt prüfen“**, Liste vergleichen, Passwort eingeben, Haken setzen, **„Bestand übernehmen“**.
 
 ![Scan prüfen: Liste, darunter Passwort, Haken und „Bestand übernehmen“](assets/website-scan-pruefen.webp)
 
@@ -195,7 +195,7 @@ Kurz:
 1. Noch kein Konto? Auf der Startseite den Reiter **„Gilde anmelden“** wählen und das Formular ausfüllen. Hast du schon ein Konto: **Mehr → Konto & Gilden → „Eigene Gilde anlegen“**.
 2. **Inventur → „Verbindungscode erzeugen“**, Code im **Banklord Companion** einfügen (bei einer weiteren Gilde unter „Weitere Gilden auf diesem PC“).
 3. Im Spiel die **Gildenbank öffnen** und `/reload`.
-4. Auf der Website unter **Inventur** den ersten Scan prüfen und **„Bestand übernehmen“**.
+4. Fertig: Der Bestand steht auf der Website.
 
 Wie viele Gilden ein Konto anlegen darf, legt der Betreiber der Website fest. Gibt es die Gilde schon, bitte einen ihrer Admins um eine Einladung.
 

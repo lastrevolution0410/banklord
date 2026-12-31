@@ -91,7 +91,7 @@ When you close it, Banklord asks whether to transfer the sent orders to the webs
 
 The window can be moved and remembers its position.
 
-> **Updating the stock:** When you open the guild bank, Banklord scans all tabs automatically. After `/reload` or logout the Companion uploads the scan. If an admin has turned on automatic reconciliation under **Inventory scan → Auto-approval**, the website takes over the scan of every bank manager, officer and admin right away; otherwise it waits under **Inventory scan** for confirmation: **“Check now”**, compare the list with the bank, enter your password, tick the box, **“Accept stock”**.
+> **Updating the stock:** Open the guild bank, wait a moment, `/reload` or log out. That is all. Banklord reads all tabs, the Companion uploads the scan and the website applies it right away. This works for every bank manager, officer and admin. Only if a scan looks unusual, for example because more than a third is suddenly missing, Banklord asks under **Inventory scan**: **“Check now”**, compare the list, enter your password, tick the box, **“Accept stock”**.
 
 ![Checking a scan: list, below it password, tick box and “Accept stock”](assets/website-scan-pruefen.webp)
 
@@ -197,7 +197,7 @@ In short:
 1. No account yet? On the start page choose the **“Register guild”** tab and fill in the form. Already have an account: **More → Account & guilds → “Set up your own guild”**.
 2. **Inventory scan → “Create connect code”**, paste the code into the **Banklord Companion** (for another guild under “More guilds on this PC”).
 3. In game, **open the guild bank** and `/reload`.
-4. On the website, check the first scan under **Inventory scan** and click **“Accept stock”**.
+4. Done: the stock is on the website.
 
 The website's operator decides how many guilds an account may set up. If the guild already exists, ask one of its admins for an invitation.
 

@@ -59,7 +59,7 @@ function setTab(tab){
   const inMore=document.querySelector(`#moreMenu [data-tab="${tab}"]`);$('moreBtn').classList.toggle('active',!!inMore);$('moreLabel').textContent=inMore?inMore.textContent.replace(/^\S+\s/,''):(window.BLLang?.text||String)('Mehr');closeMore();
   if(tab==='cart')renderCart();
   if(tab==='orders'||tab==='admin'||tab==='inventory')loadOrders().catch(e=>notice(e.message,true));
-  if(tab==='sync'){loadImports().catch(e=>notice(e.message,true));loadTokens().catch(e=>notice(e.message,true));loadScanAutomation().catch(e=>notice(e.message,true));loadPeerDrafts().catch(e=>notice(e.message,true));}
+  if(tab==='sync'){loadImports().catch(e=>notice(e.message,true));loadTokens().catch(e=>notice(e.message,true));loadPeerDrafts().catch(e=>notice(e.message,true));}
   if(tab==='notifications')loadNotifications().catch(e=>notice(e.message,true));
   if(tab==='wanted')loadWanted().catch(e=>notice(e.message,true));
   if(tab==='favorites')loadPersonal().catch(e=>notice(e.message,true));
@@ -661,13 +661,13 @@ async function loadNotifications(){
 
 async function loadImports(){
   const r=await api(path('imports'));const root=$('importList');root.replaceChildren();
-  const open=r.imports.filter(x=>x.status==='pending').length;const banner=$('syncStatus');
-  if(banner){banner.className='status-banner '+(open?'warn':'ok');banner.replaceChildren(el('strong','',open?(open===1?'1 neuer Scan wartet auf Freigabe.':open+' neue Scans warten auf Freigabe.'):(r.imports.length?'✓ Alles aktuell – kein Scan wartet.':(manager()?'Noch kein Scan da.':'Noch kein Scan da. Gildenbank im Spiel öffnen, dann /reload.'))));
+  const open=r.imports[0]?.status==='pending'?1:0;/* only the newest scan can still be applied */const banner=$('syncStatus');
+  if(banner){banner.className='status-banner '+(open?'warn':'ok');banner.replaceChildren(el('strong','',open?'Der letzte Scan sieht ungewöhnlich aus. Bitte kurz prüfen.':(r.imports.length?'✓ Alles aktuell. Scans werden automatisch übernommen.':(manager()?'Noch kein Scan da.':'Noch kein Scan da. Gildenbank im Spiel öffnen, dann /reload.'))));
     if(!r.imports.length&&manager()){banner.append(el('p','muted','Erster Schritt: Verbindungscode erzeugen und im Banklord Companion einfügen. Danach im Spiel die Gildenbank öffnen und /reload eingeben.'));
       const c=el('button','button-sm','Verbindungscode erzeugen');c.onclick=()=>{const d=$('tokenResult').closest('details');if(d)d.open=true;createToken().then(()=>$('tokenResult').scrollIntoView({behavior:'smooth',block:'center'})).catch(e=>notice(e.message,true));};banner.append(c);}
     if(open){const go=el('button','button-sm','Jetzt prüfen');go.onclick=()=>{const first=r.imports.find(x=>x.status==='pending');reviewImport(first.id).then(()=>$('importReview').scrollIntoView({behavior:'smooth'})).catch(e=>notice(e.message,true));};banner.append(go);}}
   if(!r.imports.length){root.append(el('p','muted','Noch keine Scans importiert.'));return;}
-  const SCAN_STATUS={pending:'wartet auf Freigabe',reconciled:'übernommen',rejected:'verworfen',superseded:'ersetzt'};
+  const SCAN_STATUS={pending:'nicht übernommen',reconciled:'übernommen',rejected:'verworfen',superseded:'ersetzt'};
   for(const scan of r.imports){
     const card=el('div','row');card.append(el('strong','','#'+scan.id+' · '+(SCAN_STATUS[scan.status]||scan.status)),el('div','muted','Scanzeit: '+when(scan.observed_at)));
     const view=el('button','secondary button-sm','Positionen prüfen');view.onclick=()=>reviewImport(scan.id).catch(e=>notice(e.message,true));card.append(view);root.append(card);
@@ -679,7 +679,7 @@ async function reviewImport(id,page=1){
   if(scanPreviewObserver){scanPreviewObserver.disconnect();scanPreviewObserver=null;}
   const result=await api(path('imports/'+id+'/review')+'?locale='+encodeURIComponent(webLocale())+'&page='+page);
   const root=$('importReview');root.replaceChildren();root.classList.remove('hidden');
-  root.append(el('h3','','Scan #'+id+' · '+(({pending:'wartet auf Freigabe',reconciled:'übernommen',rejected:'verworfen',superseded:'ersetzt'})[result.import.status]||result.import.status)));
+  root.append(el('h3','','Scan #'+id+' · '+(({pending:'nicht übernommen',reconciled:'übernommen',rejected:'verworfen',superseded:'ersetzt'})[result.import.status]||result.import.status)));
   root.append(el('p','muted','Vergleiche die Liste mit der Gildenbank im Spiel. Stimmt alles, bestätigst du ganz unten.'));
   const cover=result.icon_coverage;
   if(cover){const td=el('details','tech-details');td.append(el('summary','','Technische Details'));root.append(td);td.append(el('p','muted',`Icon-Vorschau (${result.icon_locale||'deDE'}, Seite ${page}): ${cover.icon_available} mit Iconnamen · ${cover.file_id_only} nur Grafik-ID · ${cover.missing} ohne Icondaten. Fehlende Icons werden für sichtbare Zeilen optional über die öffentliche MoP-Gegenstandsdatenbank ergänzt; Bestände ändern sich dabei nicht.`));}
@@ -742,7 +742,7 @@ async function reviewImport(id,page=1){
   if(result.import.status==='pending'){
     const explanations={
       MOVEMENTS_AFTER_SCAN:'Nach dem Scan wurde auf der Website eine Ausgabe oder Korrektur gebucht. Dieser Scan zeigt noch den Stand davor und würde die Buchung doppelt zählen.',
-      SNAPSHOT_TOO_OLD:'Dieser Scan ist älter als 12 Stunden (automatische Freigabe: 30 Minuten) oder die PC-Uhrzeit war falsch.',
+      SNAPSHOT_TOO_OLD:'Dieser Scan ist älter als 12 Stunden oder die PC-Uhrzeit war falsch.',
       SCAN_OLDER_THAN_STOCK:'Der Bestand wurde bereits mit einem neueren Scan abgeglichen. Ein älterer Scan darf ihn nicht zurücksetzen.',
       RESERVATION_EXCEEDS_SCAN:'Laut Scan liegen weniger Gegenstände in der Bank, als für genehmigte Bestellungen reserviert sind. Bitte offene Bestellungen prüfen.',
       SNAPSHOT_NOT_LATEST:'Es wurde bereits eine neuere Inventur hochgeladen. Nur die neueste Inventur darf bestätigt werden.',
@@ -784,29 +784,6 @@ async function reviewImport(id,page=1){
     root.append(form);
   }
 }
-async function loadScanAutomation(){
- const root=$('autoScanControls'),out=$('autoScanStatus');if(!root||!manager())return;
- const cfg=await api(path('scan-automation'));
- out.textContent=cfg.enabled?'Eingeschaltet. Gilt für den PC, der mit dem Automatik-Code verbunden ist.':'Ausgeschaltet. Du gibst jeden Scan selbst frei.';
- root.replaceChildren();
- if(state.guild.role!=='admin')return;
- const info=el('p','muted',cfg.enabled?'Beim Ausschalten werden alle Automatik-Codes der Gilde ungültig. Die PCs müssen danach neu verbunden werden.':'Einmal einrichten: Passwort eingeben, zustimmen, dann den neuen Code im Companion einfügen.');
- const form=el('form','stack compact');const label=el('label','','Name des PCs');
- const device=el('input');device.value='Gildenbank-PC';device.maxLength=80;label.append(device);
- const pwLabel=el('label','','Dein Banklord-Passwort (zur Sicherheit)');const pw=el('input');pw.type='password';pw.required=true;pw.autocomplete='current-password';pwLabel.append(pw);
- const agreeLabel=el('label','');const agree=el('input');agree.type='checkbox';agree.required=true;agreeLabel.className='check-row';agreeLabel.append(agree,document.createTextNode(' Ich bin einverstanden, dass Scans den Bestand ohne meine Freigabe ändern. Auffällige Scans warten weiter auf mich.'));
- const btn=el('button',cfg.enabled?'danger':'','');btn.type='submit';btn.textContent=cfg.enabled?'Automatische Freigabe ausschalten':'Einschalten und Code erzeugen';
- form.append(info,...(cfg.enabled?[]:[label]),pwLabel,agreeLabel,btn);
- form.onsubmit=async e=>{e.preventDefault();if(!agree.checked||!pw.value)return;
-  btn.disabled=true;
-  try{const r=await post(path('scan-automation'),{enabled:!cfg.enabled,password:pw.value,label:device.value,confirmation:'AUTOMATISCHER_BANKABGLEICH'});
-   pw.value='';const credential=r.automation?.credential;
-   if(credential)showConnectCode($('tokenResult'),credential.token,'Neuer Verbindungscode mit automatischer Freigabe – im Companion des Bankverwalters einfügen (ersetzt den bisherigen):');
-   notice(cfg.enabled?'Automatik deaktiviert.':'Eingeschaltet. Jetzt den Code im Companion einfügen.');await loadScanAutomation();await loadTokens();
-  }catch(err){notice('Automatikkonfiguration fehlgeschlagen: '+err.message,true);}finally{pw.value='';btn.disabled=false;}
- };
- root.append(form);
-}
 async function loadTokens(){
   const result=await api(path('bridge-tokens'));const root=$('tokenList');root.replaceChildren();
   if(!result.tokens.some(t=>!t.revoked_at)){const d=document.querySelector('#viewSync details.more-box');if(d)d.open=true;}
@@ -815,7 +792,7 @@ async function loadTokens(){
 }
 async function createToken(){
   const label=window.prompt('Name des Windows-Geräts für diesen Bridge-Schlüssel:','Bankverwalter-PC');if(!label)return;
-  const result=await post(path('bridge-tokens'),{label});const data=result.credential;showConnectCode($('tokenResult'),data.token,'Verbindungscode für den Companion des Bankverwalters (gilt 90 Tage, lädt Scans zur Prüfung hoch):');
+  const result=await post(path('bridge-tokens'),{label});const data=result.credential;showConnectCode($('tokenResult'),data.token,'Verbindungscode für den Companion des Bankverwalters (gilt 90 Tage, Scans werden automatisch übernommen):');
   await loadTokens();
 }
 function connectCode(token){const json=JSON.stringify({s:location.origin,g:Number(state.guild.id),t:token});return 'BL1C:'+btoa(json).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
@@ -884,7 +861,7 @@ async function createReleaseToken(){
 async function importFile(event){
   event.preventDefault();const f=$('scanFile').files[0];if(!f||f.name!=='Banklord.lua'||f.size>4_194_304){notice('Banklord.lua mit maximal 4 MiB auswählen.',true);return;}
   const data=new FormData();data.set('savedvars',f);
-  try{const result=await api(path('imports'),{method:'POST',body:data});notice('Scan #'+result.import.id+' als unbestätigte Inventur vorgemerkt.');await loadImports();}catch(e){notice('Import fehlgeschlagen: '+e.message,true);}
+  try{const result=await api(path('imports'),{method:'POST',body:data});notice(result.auto_reconcile?.status==='review_required'?'Scan hochgeladen. Er sieht ungewöhnlich aus, bitte unten prüfen.':'Scan hochgeladen und übernommen.');await loadImports();}catch(e){notice('Import fehlgeschlagen: '+e.message,true);}
 }
 document.querySelectorAll('.tabs [data-tab]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
 function closeMore(){$('moreMenu').classList.add('hidden');$('moreBtn').setAttribute('aria-expanded','false');}

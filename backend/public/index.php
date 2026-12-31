@@ -381,10 +381,6 @@ try {
             $results=$ingame->processOutbox($guildId,$actor,$file,$record);
             reply(200,['scan_skipped'=>substr($e->getMessage(),0,60),'ingame_orders'=>(object)$results,'ingame_state'=>$withFeedback($ingame->state($guildId,$actor,$results,$managed))]);
         }
-        // Automatic reconciliation for all managers once an admin enabled it for the guild.
-        $autoQ=$db->prepare('SELECT enabled FROM guild_scan_automation WHERE guild_id=?');
-        $autoQ->execute([$guildId]);
-        $auto=(int)$autoQ->fetchColumn()===1;
         // A scan or draft the server refuses (daily limit, superseded, no rights) must never hold back orders.
         $skip=null;$peers=0;
         try {
@@ -393,7 +389,7 @@ try {
                 (SELECT 1 FROM scan_import_receipts r WHERE r.guild_id=n.guild_id AND r.source=? AND r.source_key=?) LIMIT 1');
             $newer->execute([$guildId,gmdate('Y-m-d H:i:s',$candidate['observed_at']),$candidate['source'],$candidate['source_key']]);
             if ($newer->fetchColumn()) throw new DomainError('SCAN_SUPERSEDED');
-            $staged=(new ScanStaging($db))->stage($guildId,$actor,$candidate,$auto);
+            $staged=(new ScanStaging($db))->stage($guildId,$actor,$candidate,true);
         } catch (DomainError $e) { $skip=substr($e->getMessage(),0,60); }
         try { $peers=(new PeerRelay($db))->stage($guildId,$actor,$file); }
         catch (DomainError|\InvalidArgumentException $e) { error_log('Banklord peer drafts: '.substr($e->getMessage(),0,60)); }
@@ -401,12 +397,11 @@ try {
             $results=$ingame->processOutbox($guildId,$actor,$file,$record);
             reply(200,['scan_skipped'=>$skip,'new_peer_drafts'=>$peers,'ingame_orders'=>(object)$results,'ingame_state'=>$withFeedback($ingame->state($guildId,$actor,$results,$managed))]);
         }
-        $autoResult=['status'=>'not_enabled'];
-        if ($auto && $staged['status']==='archived') {
+        if ($staged['status']==='archived') {
             $autoResult=['status'=>'already_archived'];
-        } elseif ($auto && $staged['status']==='reconciled') {
+        } elseif ($staged['status']==='reconciled') {
             $autoResult=['status'=>'already_reconciled'];
-        } elseif ($auto) {
+        } else {
             // Never skip central authorization/row locks/conflict checks. The
             // result is independent of upload success; rejected scans stay pending.
             try {
@@ -703,7 +698,14 @@ try {
         $candidate=ScanImport::fromSavedVariables($raw,$expected['name'],$expected['realm'],null,($expected['wow_flavor']??'')==='forever');
         $staged=(new ScanStaging($db))->stage($guild,$user,$candidate);
         $peers=(new PeerRelay($db))->stage($guild,$user,$raw);
-        reply($staged['created'] ? 201 : 200, ['import'=>$staged,'new_peer_drafts'=>$peers]);
+        // Same rules as for a Companion upload: applied at once unless a safety check objects.
+        $autoResult=['status'=>'already_'.$staged['status']];
+        if ($staged['status']==='pending') {
+            try { $done=(new StockReconciliation($db))->confirm($guild,$user,(int)$staged['id'],true);
+                $autoResult=['status'=>'reconciled','changed_stocks'=>$done['changed_stocks']]; }
+            catch (DomainError $e) { $autoResult=['status'=>'review_required','reason'=>$e->getMessage()]; }
+        }
+        reply($staged['created'] ? 201 : 200, ['import'=>$staged,'auto_reconcile'=>$autoResult,'new_peer_drafts'=>$peers]);
     }
     if ($method==='GET' && $tail==='peer-drafts') {
         if (!in_array($role,['admin','bank_manager'],true)) reply(403,['error'=>'FORBIDDEN']);
@@ -772,35 +774,10 @@ try {
             'preflight'=>$preflight,'stock_changed'=>false]);
     }
     // Admin-only token management. The raw token is returned once and never recoverable.
-    // The configured policy is read-only for managers. Only administrators may
-    // opt in to automatic reconciliation with fresh password confirmation.
+    // Scans are always applied automatically. Kept for pages still open in an older version.
     if ($method==='GET' && $tail==='scan-automation') {
         if (!in_array($role,['admin','bank_manager'],true)) reply(403,['error'=>'FORBIDDEN']);
-        $q=$db->prepare('SELECT enabled,enabled_at FROM guild_scan_automation WHERE guild_id=?');
-        $q->execute([$guild]);$cfg=$q->fetch(PDO::FETCH_ASSOC);
-        reply(200,['enabled'=>!empty($cfg['enabled']),'enabled_at'=>$cfg['enabled_at']??null]);
-    }
-    if ($method==='POST' && $tail==='scan-automation') {
-        if ($role!=='admin') reply(403,['error'=>'FORBIDDEN']);
-        $b=body();
-        if (($b['confirmation']??null)!=='AUTOMATISCHER_BANKABGLEICH' ||
-            !is_bool($b['enabled']??null) || !is_string($b['password']??null) ||
-            strlen($b['password'])>1024 || !is_string($b['label']??null))
-            reply(422,['error'=>'EXPLICIT_AUTO_CONFIRMATION_REQUIRED']);
-        // Bound expensive password rechecks and online guessing, independently
-        // of CSRF/session renewal. Attempts persist on failure.
-        $limitKey=hash('sha256','auto_scan_reauth|'.$guild.'|'.$user.'|'.($_SERVER['REMOTE_ADDR']??'unknown'));
-        $lim=$db->prepare('INSERT INTO login_attempts (key_hash,attempts,window_started_at) VALUES (?,0,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE key_hash=key_hash');
-        $lim->execute([$limitKey]);
-        $lim=$db->prepare('SELECT attempts,window_started_at FROM login_attempts WHERE key_hash=?');
-        $lim->execute([$limitKey]);$count=$lim->fetch(PDO::FETCH_ASSOC);
-        if ($count && time()-strtotime($count['window_started_at'].' UTC')<900 && (int)$count['attempts']>=8)
-            reply(429,['error'=>'AUTO_SCAN_REAUTH_RATE_LIMIT']);
-        $lim=$db->prepare('UPDATE login_attempts SET attempts=IF(TIMESTAMPDIFF(SECOND,window_started_at,UTC_TIMESTAMP()) >= 900,1,attempts+1),window_started_at=IF(TIMESTAMPDIFF(SECOND,window_started_at,UTC_TIMESTAMP()) >= 900,UTC_TIMESTAMP(),window_started_at) WHERE key_hash=?');
-        $lim->execute([$limitKey]);
-        $result=(new BridgeTokens($db))->configureAutomation(
-            $guild,$user,$b['password'],$b['enabled'],$b['label']);
-        reply(200,['automation'=>$result]);
+        reply(200,['enabled'=>true,'enabled_at'=>null]);
     }
     // Public demo switch (site administrators).
     if ($tail==='demo-setting') {

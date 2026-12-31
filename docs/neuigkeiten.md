@@ -20,6 +20,11 @@ Ideen ohne festen Termin. Wünsche gern über **Hilfe & Feedback → Idee vorsch
 
 ## Fertig
 
+### 1.17.5 – Bankscans werden immer automatisch übernommen (31.12.2026)
+- **Kein Freigeben mehr:** Gildenbank öffnen, `/reload`, fertig. Der Bestand auf der Website ist sofort aktuell, in jeder Gilde.
+- **Schalter, Passwort und Extra-Code dafür sind weg.** Verbundene PCs laufen einfach weiter.
+- **Der Schutz bleibt:** Fehlt plötzlich mehr als ein Drittel des Bestands oder passt ein Scan nicht zu Reservierungen, fragt Banklord unter **Inventur** nach.
+
 ### 1.17.4 – „Gegenstand auf dem Server unbekannt“ behoben (31.12.2026)
 - **Bestellung kommt an, auch wenn der Bankscan noch nicht freigegeben ist.** Bisher hat die Website sie abgelehnt. Der Bestand selbst ändert sich weiterhin erst mit der Freigabe.
 - **Gleicher Gegenstand, anderer Charakter:** WoW schreibt die Stufe des Charakters in jeden Gegenstandslink. Banklord erkennt den Gegenstand jetzt trotzdem wieder. Das hat vorher Bestellungen verhindert und konnte neue Scans blockieren.

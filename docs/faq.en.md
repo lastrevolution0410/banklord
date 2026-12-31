@@ -49,8 +49,6 @@ No. The Updater keeps addon and Companion up to date automatically in the backgr
 
 The website does not know the item yet because it has no matching bank scan. A bank manager opens the guild bank once, waits for the scan and types `/reload`. Your order is then sent again by itself the next time you load.
 
-Tip for admins: under **Inventory → Auto-approval** the website takes over new scans by itself.
-
 ### Why do I have to `/reload` so often?
 
 Addons are not allowed to access the internet in game. WoW only saves addon data on `/reload` or logout and only reads it while loading. `/reload` is the moment Banklord “talks” to the website. Since 1.8 you rarely have to type it: at the important moments a window with **“Transfer now”** appears.

@@ -97,15 +97,7 @@ Der Companion zeigt jetzt **„Bereit“**.
 1. Starte WoW und logge dich mit einem Charakter deiner Gilde ein.
 2. Öffne die **Gildenbank**. Banklord liest alle Fächer von selbst ein.
 3. Tippe im Chat `/reload` ein. Jetzt schickt der Companion den Bestand an die Website.
-4. Auf der Website: **Inventur** öffnen. Oben steht **„1 neuer Scan wartet auf Freigabe“**. Klicke **„Jetzt prüfen“**.
-
-   ![„1 neuer Scan wartet auf Freigabe“ mit dem Knopf „Jetzt prüfen“](assets/website-scan-wartet.webp)
-
-5. Vergleiche die Liste kurz mit der Gildenbank im Spiel. Stimmt alles: **Website-Passwort** eingeben, **Haken setzen**, **„Bestand übernehmen“** klicken.
-
-   ![Scan prüfen: Liste der Gegenstände, darunter Passwort, Haken und „Bestand übernehmen“](assets/website-scan-pruefen.webp)
-
-   > Das geht bis 30 Minuten nach dem Scan. Zu spät? Einfach die Gildenbank noch einmal öffnen und `/reload`.
+4. Fertig. Der Bestand erscheint nach wenigen Sekunden auf der Website. Du musst nichts freigeben.
 
 Ab jetzt sehen alle den Bestand der Gildenbank auf der Website.
 
@@ -154,7 +146,7 @@ Was ein neuer Bankverwalter tun muss: [Neuen Bankverwalter ernennen](bankverwalt
 | Was du siehst | Was du tust |
 |---|---|
 | Die Website sagt, die Gilde gibt es schon | Jemand aus deiner Gilde hat sie schon angemeldet. Bitte einen ihrer Admins um eine Einladung. |
-| Der Bestand bleibt leer | Gildenbank öffnen, `/reload`, dann auf der Website unter **Inventur** übernehmen. |
+| Der Bestand bleibt leer | Gildenbank öffnen, den Scan abwarten, dann `/reload`. Läuft der Companion? |
 | Mitglieder warten lange | Es ist kein Bankverwalter online. Sobald einer kommt, geht es von selbst weiter. |
 | Der Companion sagt „Verbindungscode ungültig“ | Unter **Inventur → Erweitert** einen neuen Code erzeugen und erneut einfügen. Den ganzen Code kopieren, auch den Anfang `BL1C:`. |
 | Passwort vergessen | Auf der Startseite **„Passwort vergessen?“** klicken. |

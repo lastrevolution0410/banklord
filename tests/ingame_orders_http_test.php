@@ -170,8 +170,7 @@ $mgr2=$mkUser('bank_manager'); $m2tok=(new BridgeTokens($db))->issueMemberOrders
 [$st,$r]=$http('GET',"$base/api/v1/bridge/guilds/$g/status",$m2tok);
 $ok(in_array('scan_stage',$r['capabilities']??[],true),'manager personal token reports scan capability');
 [$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$m2tok,$scanFile(17));
-$ok(in_array($st,[200,201],true) && ($r['import']['status']??'')==='pending' && ($r['auto_reconcile']['status']??'')==='not_enabled',"manager scan staged without automation ($st) ".json_encode($r['auto_reconcile']??$r));
-$db->prepare("INSERT INTO guild_scan_automation (guild_id,enabled,enabled_by,enabled_at) VALUES (?,1,?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE enabled=1")->execute([$g,$manager]);
+$ok(in_array($st,[200,201],true) && ($r['auto_reconcile']['status']??'')==='reconciled',"manager scan applied without any setup ($st) ".json_encode($r['auto_reconcile']??$r));
 $same=$scanFile(16);
 [$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$m2tok,$same);
 $ok(($r['auto_reconcile']['status']??'')==='reconciled','manager scan reconciled automatically: '.json_encode($r['auto_reconcile']??$r));
@@ -179,26 +178,28 @@ $ok(($r['auto_reconcile']['status']??'')==='reconciled','manager scan reconciled
 $ok(($r['auto_reconcile']['status']??'')==='already_reconciled','same scan again is not booked twice: '.json_encode($r['auto_reconcile']??$r));
 [$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$m2tok,"BanklordDB = {[\"schemaVersion\"]=2,}\n");
 $ok($st===200 && isset($r['scan_skipped']) && !isset($r['import']),'upload without scan still succeeds');
-// Scan uploaded but not released: the order still reaches the bank manager.
+// Scan held back by the safety check (large drop): the order still reaches the bank manager.
 $g2=$g; $db->exec("INSERT INTO guilds (name,realm) VALUES ('Demo Guild','Everlook')"); $g=(int)$db->lastInsertId();
 $boss=$mkUser0($g,'bank_manager'); $btok=(new BridgeTokens($db))->issueMemberOrders($g,$boss,'Bank-PC-3')['token'];
 $lvl=fn(string $file,int $level)=>str_replace('item:2589:0:0:0:0:0:0:0:0','item:2589::::::::'.$level.':::::',$file);
 $ord=fn(string $file,string $key,int $level)=>preg_replace('/^BanklordDB = \{/','BanklordDB = {["orderOutbox"]={{["clientKey"]="'.$key.'",["code"]="BL1|2589,1,item:2589::::::::'.$level.':::::",["character"]="Main-Everlook",["note"]="",["createdAt"]='.$now.'}},',$file);
 [$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$btok,$ord("BanklordDB = {}\n","ig-$now-noscan",60));
 $ok(($r['ingame_orders']["ig-$now-noscan"]['error']??'')==='UNKNOWN_ITEM','no scan at all: item unknown '.json_encode($r));
+$db->exec("INSERT INTO items (wow_flavor,wow_item_id,variant_key,name) VALUES ('mop_classic',4306,'item:4306','Seidenstoff') ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)");
+$db->prepare("INSERT INTO guild_stock (guild_id,item_id,physical_qty,confidence,observed_at) VALUES (?,?,500,'verified',UTC_TIMESTAMP()-INTERVAL 1 DAY)")->execute([$g,(int)$db->lastInsertId()]);
 [$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$btok,$ord($lvl($scanFile(9),1),"ig-$now-noscan",60));
 $oidP=$r['ingame_orders']["ig-$now-noscan"]['order_id']??0;
-$ok($oidP>0 && ($r['import']['status']??'')==='pending' && in_array($oidP,array_column($r['ingame_state']['manage']??[],'id'),true),'order accepted although the scan is not released, and by a character of another level '.json_encode($r));
-$q=$db->prepare('SELECT COUNT(*),SUM(physical_qty) FROM guild_stock WHERE guild_id=?');$q->execute([$g]);
+$ok($oidP>0 && ($r['auto_reconcile']['reason']??'')==='AUTO_SCAN_LARGE_DECREASE' && in_array($oidP,array_column($r['ingame_state']['manage']??[],'id'),true),'order accepted although the scan is not released, and by a character of another level '.json_encode($r));
+$q=$db->prepare('SELECT COUNT(*),SUM(gs.physical_qty) FROM guild_stock gs JOIN items i ON i.id=gs.item_id WHERE gs.guild_id=? AND i.wow_item_id=2589');$q->execute([$g]);
 $ok($q->fetch(PDO::FETCH_NUM)==[1,0],'stock stays untouched until the scan is released');
 $sid=(int)$r['import']['id'];(new StockReconciliation($db))->confirm($g,$boss,$sid);$q->execute([$g]);
 $ok($q->fetch(PDO::FETCH_NUM)==[1,9],'released scan fills the same stock row');
-$db->prepare('UPDATE guild_stock SET reserved_qty=4 WHERE guild_id=?')->execute([$g]);
+$db->prepare('UPDATE guild_stock SET reserved_qty=4 WHERE guild_id=? AND physical_qty>=4')->execute([$g]);
 $db->prepare("UPDATE stock_snapshots SET observed_at=observed_at-INTERVAL 60 SECOND WHERE guild_id=?")->execute([$g]);
 $db->prepare("UPDATE guild_stock SET observed_at=observed_at-INTERVAL 60 SECOND WHERE guild_id=?")->execute([$g]);
 [$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$btok,$ord($lvl($scanFile(8),70),"ig-$now-noscan",60));
 $ok(($r['ingame_orders']["ig-$now-noscan"]['order_id']??0)===$oidP,'sent again: same order');
-(new StockReconciliation($db))->confirm($g,$boss,(int)$r['import']['id']);$q->execute([$g]);
+$ok(($r['auto_reconcile']['status']??'')==='reconciled','next scan applied automatically '.json_encode($r['auto_reconcile']??$r));$q->execute([$g]);
 $ok($q->fetch(PDO::FETCH_NUM)==[1,8],'scan of another character updates the reserved item instead of blocking');
 $id=fn($k)=>StockReconciliation::itemIdentity($k);
 $ok($id('item:5::::::::1:::::')===$id('item:5:0:0:0:0:0:0:77:60:71') && $id('item:5:9:::::::1')!==$id('item:5::::::::1') && $id('item:5::::::-12:7:1')!==$id('item:5::::::-12:8:1'),'level and serial ignored, enchantment and suffix kept');

@@ -99,15 +99,7 @@ The Companion now shows **“Bereit”** (ready).
 1. Start WoW and log in with a character of your guild.
 2. Open the **guild bank**. Banklord reads all tabs on its own.
 3. Type `/reload` in chat. Now the Companion sends the stock to the website.
-4. On the website: open **Inventory scan**. At the top it says **“1 new scan is waiting for approval”**. Click **“Check now”**.
-
-   ![“1 new scan is waiting for approval” with the “Check now” button](assets/website-scan-wartet.webp)
-
-5. Quickly compare the list with the guild bank in game. If everything matches: enter your **website password**, **tick the box**, click **“Accept stock”**.
-
-   ![Checking a scan: list of items, below it password, tick box and “Accept stock”](assets/website-scan-pruefen.webp)
-
-   > This works up to 30 minutes after the scan. Too late? Just open the guild bank again and `/reload`.
+4. Done. The stock appears on the website within a few seconds. You do not have to approve anything.
 
 From now on everyone sees the guild bank's stock on the website.
 
@@ -156,7 +148,7 @@ What a new bank manager has to do: [Appointing a new bank manager](bankverwalter
 | What you see | What you do |
 |---|---|
 | The website says the guild already exists | Someone from your guild has already registered it. Ask one of its admins for an invitation. |
-| The stock stays empty | Open the guild bank, `/reload`, then accept it on the website under **Inventory scan**. |
+| The stock stays empty | Open the guild bank, wait for the scan, then `/reload`. Is the Companion running? |
 | Members wait a long time | No bank manager is online. As soon as one comes along, it continues on its own. |
 | The Companion says the connect code is invalid | Create a new code under **Inventory scan → Advanced** and paste it again. Copy the whole code, including the `BL1C:` at the start. |
 | Forgot your password | Click **“Forgot password?”** on the start page. |

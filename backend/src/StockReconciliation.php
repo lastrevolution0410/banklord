@@ -92,13 +92,6 @@ final class StockReconciliation
             $role=$this->db->prepare("SELECT role FROM guild_memberships WHERE guild_id=? AND user_id=? AND status='active' FOR UPDATE");
             $role->execute([$guild,$actor]);
             if (!in_array($role->fetchColumn(),['admin','bank_manager','officer'],true))throw new DomainError('FORBIDDEN');
-            if ($automated) {
-                // A scan.auto grant alone cannot enable automation; explicit
-                // site-admin consent stored server-side is separately required.
-                $setting=$this->db->prepare('SELECT enabled FROM guild_scan_automation WHERE guild_id=? FOR UPDATE');
-                $setting->execute([$guild]);
-                if ((int)$setting->fetchColumn()!==1) throw new DomainError('AUTO_SCAN_NOT_ENABLED');
-            }
             $s=$this->db->prepare('SELECT * FROM stock_snapshots WHERE id=? AND guild_id=? FOR UPDATE');
             $s->execute([$snapshotId,$guild]);$snap=$s->fetch();
             if (!$snap || $snap['status']!=='pending' || $snap['quality']!=='unverified' || $snap['source']!=='banklord-savedvariables-v2') throw new DomainError('SNAPSHOT_NOT_PENDING');

@@ -49,8 +49,6 @@ Nein. Der Updater hält Addon und Companion im Hintergrund automatisch aktuell �
 
 Die Website kennt den Gegenstand noch nicht, weil ihr noch kein passender Bankscan vorliegt. Ein Bankverwalter öffnet einmal die Gildenbank, wartet den Scan ab und gibt `/reload` ein. Deine Bestellung wird danach von selbst nachgereicht, sobald du das nächste Mal lädst.
 
-Tipp für Admins: Unter **Inventur → Automatische Freigabe** übernimmt die Website neue Scans von selbst.
-
 ### Warum muss ich so oft `/reload` machen?
 
 Addons dürfen im Spiel nicht ins Internet. WoW speichert Addon-Daten nur bei `/reload` oder beim Ausloggen und liest sie nur beim Laden ein. `/reload` ist der Moment, in dem Banklord mit der Website „spricht“. Seit 1.8 musst du es meist nicht mehr tippen: An den wichtigen Stellen erscheint ein Fenster mit **„Jetzt übertragen“**.
