@@ -20,6 +20,13 @@ Ideen ohne festen Termin. Wünsche gern über **Hilfe & Feedback → Idee vorsch
 
 ## Fertig
 
+### 1.17.1 – Bestellungen verschwinden nicht mehr still (31.12.2026)
+- **Du siehst, was passiert ist:** Abgelehnte, stornierte und ausgegebene Bestellungen bleiben noch drei Tage im Warenkorb stehen. Zusätzlich steht das Ergebnis einmal im Chat.
+- **Nicht angenommen?** Der Grund steht jetzt immer dabei. Eine einzelne unlesbare Bestellung hält die anderen nicht mehr auf.
+- **Mehr als sechs Bestellungen:** Offene stehen oben, mit dem Mausrad blätterst du weiter.
+- **Für Bankverwalter:** Unter „Aufträge“ steht, wie viele angenommene Bestellungen noch auf dem Weg zur Website sind.
+- Fehlermeldungen enthalten jetzt den Weg der Bestellung, ohne Namen und Gegenstände. Addon 0.21.1.
+
 ### 1.17 – Bestellen ohne Website (30.12.2026)
 - **Alles im Spiel:** Ohne Companion geht deine Bestellung von selbst an die nächste Bankverwaltung, die online ist. Sie nimmt mit einem Klick an, und du siehst jeden Schritt im Warenkorb. Das klappt auch in Gilden ganz ohne Website. [Mehr dazu](bankverwalter.md#bestellanfragen-im-spiel)
 - **Fächer auswählen:** Beim Teilen des Bestands bestimmst du, welche Bankfächer die Gilde sieht. Das Offiziersfach bleibt privat, wenn du den Haken wegnimmst. [So geht's](bankverwalter.md#bestand-im-spiel-teilen)

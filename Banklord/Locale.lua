@@ -403,6 +403,13 @@ local EN={
   ['Ungültige Positionen']='Invalid lines',
   ['Ungültige Menge']='Invalid quantity',
   ['Kennung bereits verwendet']='ID already used',
+  ['Liegt nur in einem Fach, aus dem nicht bestellt werden kann']='Only in a bank tab you cannot order from',
+  ['Bestellung unlesbar – bitte neu bestellen']='Order unreadable – please order again',
+  ['Deine Bestellung wurde nicht angenommen: %s']='Your order was not accepted: %s',
+  ['Bestellung #%d: %s']='Order #%d: %s',
+  ['… und %d weitere']='… and %d more',
+  ['Mausrad: weitere Bestellungen']='Mouse wheel: more orders',
+  ['Angenommen, noch auf dem Weg zur Website: %d (/reload)']='Accepted, still on the way to the website: %d (/reload)',
   ['Bestellung nicht möglich.']='Order not possible.',
   ['Zu viele Bestellungen warten auf Übertragung. Bitte /reload ausführen und den Companion laufen lassen.']=
     'Too many orders are waiting for upload. Please /reload and keep the Companion running.',

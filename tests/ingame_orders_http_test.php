@@ -43,6 +43,8 @@ $ok((int)$c->fetchColumn()===1,'exactly one order stored');
 $ok($st===200 && ($r['ingame_state']['orders'][0]['id']??0)===$oid,'state endpoint');
 [$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$tok,"BanklordDB = {[\"orderOutbox\"]={{[\"clientKey\"]=\"bad\"}}}");
 $ok($st===200 && isset($r['ingame_orders']['_file']['error']),'malformed outbox reported, nothing created');
+[$st,$r]=$http('POST',"$base/api/v1/bridge/guilds/$g/imports",$tok,$sv([["ig-$now-broken",'BL1|kaputt',$now],[$k1,$code,$now]]));
+$ok($st===200 && ($r['ingame_state']['outbox']["ig-$now-broken"]['error']??'')==='OUTBOX_ROW_INVALID' && ($r['ingame_orders'][$k1]['order_id']??0)===$oid,'one broken order gets an answer and does not hold back the others');
 $ctx=stream_context_create(['http'=>['method'=>'POST','ignore_errors'=>true,'header'=>"Authorization: Bearer $tok\r\nContent-Type: application/json\r\n",
   'content'=>json_encode(['device'=>'DEMO-PC','companion'=>'0.5.0','addon'=>'0.6.1','updater'=>'0.9.5','x'=>'<script>'])]]);
 $hb=json_decode((string)file_get_contents("$base/api/v1/bridge/guilds/$g/heartbeat",false,$ctx),true);

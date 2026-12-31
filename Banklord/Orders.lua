@@ -27,7 +27,12 @@ local ERRORS={
   INVALID_LINES='Ungültige Positionen',
   QUANTITY_INVALID='Ungültige Menge',
   IDEMPOTENCY_KEY_REUSED='Kennung bereits verwendet',
+  VIEW_ONLY_STOCK='Liegt nur in einem Fach, aus dem nicht bestellt werden kann',
+  FOREIGN_OR_UNKNOWN_STOCK='Gegenstand auf dem Server unbekannt – Inventur abwarten',
+  OUTBOX_ROW_INVALID='Bestellung unlesbar – bitte neu bestellen',
 }
+local function reason(e) return ERRORS[e] and A:Tr(ERRORS[e]) or tostring(e or A:Tr('Fehler')) end
+local RECENT=3*86400
 
 local function randomTag()
   local chars='abcdefghijklmnopqrstuvwxyz0123456789'
@@ -97,12 +102,34 @@ function A:ReconcileOrderOutbox()
     elseif known[key] or (type(r)=='table' and r.orderId) then table.remove(outbox,i)
     elseif type(r)=='table' and type(r.error)=='string' and e.via then table.remove(outbox,i)
     elseif type(r)=='table' and type(r.error)=='string' then
-      table.insert(self.db.orderFailures,1,{clientKey=key,error=r.error,createdAt=e.createdAt})
+      table.insert(self.db.orderFailures,1,{clientKey=key,error=r.error,createdAt=e.createdAt,code=e.code})
+      self:LaterMessage(A:Tr('Deine Bestellung wurde nicht angenommen: %s'):format(reason(r.error)))
       while #self.db.orderFailures>5 do table.remove(self.db.orderFailures) end
       table.remove(outbox,i)
     end
   end
   self.db.orderOutbox=outbox
+  -- An order never leaves the list silently: say how it ended and keep it
+  -- visible for three days after it was first seen closed.
+  local seen=type(self.db.orderSeen)=='table' and self.db.orderSeen or {}
+  local now={}
+  local origin=self.db.orderOrigin or {}
+  for _,o in ipairs(type(st.orders)=='table' and st.orders or {}) do
+    if type(o)=='table' and o.id and not origin[o.id] then
+      local before=seen[o.id]
+      if not A.ORDER_CLOSED[o.status] then now[o.id]='open'
+      elseif type(before)=='number' then now[o.id]=before
+      elseif before=='open' or time()-(tonumber(o.createdAt) or 0)<RECENT then
+        now[o.id]=time()
+        if before=='open' then self:LaterMessage(A:Tr('Bestellung #%d: %s'):format(o.id,A:Tr(A.ORDER_STATUS[o.status] or tostring(o.status)))) end
+      end
+    end
+  end
+  self.db.orderSeen=now
+end
+-- The chat is not ready while the addon is still loading.
+function A:LaterMessage(text)
+  if C_Timer and C_Timer.After then C_Timer.After(10,function() A:Message(text) end) else self:Message(text) end
 end
 
 function A:DismissOrderFailures()
@@ -111,8 +138,8 @@ end
 
 -- Rows for the "Meine Bestellungen" box: pending, failed, then server orders.
 function A:GetOrderOverview()
-  local rows={}
-  self:AddGameOrderRows(rows)
+  local rows,closed={},{}
+  self:AddGameOrderRows(rows,closed)
   local origin=self.db and self.db.orderOrigin or {}
   for _,e in ipairs(self.db and self.db.orderOutbox or {}) do if not e.via then
     -- Saved before this load: the Companion has (or is just) uploading it.
@@ -122,16 +149,17 @@ function A:GetOrderOverview()
         or '|cffffaa44'..A:Tr('Wartet auf Übertragung (/reload)')..'|r',code=e.code}
   end end
   for _,f in ipairs(self.db and self.db.orderFailures or {}) do
-    rows[#rows+1]={title=A:Tr('Nicht angenommen'),status='|cffff7a6a'..(ERRORS[f.error] and A:Tr(ERRORS[f.error]) or f.error or A:Tr('Fehler'))..'|r',failure=true}
+    rows[#rows+1]={title=A:Tr('Nicht angenommen'),status='|cffff7a6a'..reason(f.error)..'|r',failure=true,code=f.code}
   end
   local st=Banklord_ServerState
   local generated=type(st)=='table' and tonumber(st.generatedAt) or 0
   local shipped=self.db and self.db.orderShipped or {}
   local cancelling=self.db and self.db.orderCancelPending or {}
   local showAll=self.db and self.db.showAllOrders;local hidden=0
+  local seen=self.db and type(self.db.orderSeen)=='table' and self.db.orderSeen or {}
   for _,o in ipairs(type(st)=='table' and type(st.orders)=='table' and st.orders or {}) do
     if type(o)=='table' and origin[o.id] then -- taken over for a guild mate: not an own order
-    elseif type(o)=='table' and (not A.SameGuild or A.SameGuild(o)) and A.ORDER_CLOSED[o.status] and not showAll then
+    elseif type(o)=='table' and (not A.SameGuild or A.SameGuild(o)) and A.ORDER_CLOSED[o.status] and not showAll and not (type(seen[o.id])=='number' and time()-seen[o.id]<RECENT) then
       hidden=hidden+1
     elseif type(o)=='table' and (not A.SameGuild or A.SameGuild(o)) then
       local color=STATUS_COLOR[o.status] or 'ffffff'
@@ -142,10 +170,12 @@ function A:GetOrderOverview()
       elseif type(ship)=='table' and (ship.at or 0)>generated and o.status~='fulfilled' then
         color,text='5fe88a',ship.part and A:Tr('Teil unterwegs – Briefkasten prüfen') or A:Tr('Unterwegs – Briefkasten prüfen')
       end
-      rows[#rows+1]={title='#'..tostring(o.id)..' · '..(o.createdAt and date(A:Tr('%d.%m. %H:%M'),o.createdAt) or ''),
+      local into=A.ORDER_CLOSED[o.status] and closed or rows
+      into[#into+1]={title='#'..tostring(o.id)..' · '..(o.createdAt and date(A:Tr('%d.%m. %H:%M'),o.createdAt) or ''),
         status='|cff'..color..text..'|r',order=o}
     end
   end
+  for _,row in ipairs(closed) do rows[#rows+1]=row end -- open orders first
   local stamp=type(st)=='table' and tonumber(st.generatedAt)
   return rows,stamp and date(A:Tr('%d.%m.%Y %H:%M'),stamp) or nil,hidden
 end
@@ -171,6 +201,7 @@ function A:ShowOrderTooltip(owner,row)
       local name=id and type(GetItemInfo)=='function' and GetItemInfo(tonumber(id)) or A:Tr('Item %s'):format(tostring(id))
       GameTooltip:AddDoubleLine(name,A:Tr('%s Stück'):format(qty or '?'),.98,.97,.92,.87,.84,.78)
     end
+    if row.failure then GameTooltip:AddLine(A:Tr('Rechtsklick in der Liste entfernt die Meldungen.'),.87,.84,.78,true) end
     if row.game then GameTooltip:AddLine(A:Tr(row.open and 'Rechtsklick: Bestellung zurückziehen.' or 'Rechtsklick: aus der Liste entfernen.'),.87,.84,.78,true) end
   elseif row.failure then
     GameTooltip:AddLine(A:Tr('Rechtsklick in der Liste entfernt die Meldungen.'),.87,.84,.78,true)
@@ -425,13 +456,14 @@ do
     waiting={'Wartet, bis eine Bankverwaltung online ist','ffaa44'},sending={'Wird an %s übertragen','66ccff'},
     asked={'Bei %s, wartet auf Antwort','ffd28c'},accepted={'Angenommen von %s','5fe88a'},partly={'Teil unterwegs – Briefkasten prüfen','5fe88a'},
     shipped={'Unterwegs – Briefkasten prüfen','5fe88a'},declined={'Abgelehnt von %s','ff7a6a'},failed={'Nicht möglich, bitte neu bestellen','ff7a6a'},withdrawn={'Zurückgezogen','bdb6a6'}}
-  function A:AddGameOrderRows(rows)
+  function A:AddGameOrderRows(rows,closed)
     if not self.db then return end
     for _,o in ipairs(store('gameOrders')) do
       if A.SameGuild(o) and (o.open or self.db.showAllOrders or time()-(o.changed or o.at)<3*86400) then
         local s=STATUS[o.status] or STATUS.waiting
         local label=A:Tr(s[1]);if label:find('%s',1,true) then label=label:format(o.by or '?') end
-        rows[#rows+1]={title=(o.num and '#'..o.num or A:Tr('Bestellung'))..' · '..date(A:Tr('%d.%m. %H:%M'),o.at),status='|cff'..s[2]..label..'|r',code=o.code,game=o.id,open=o.open}
+        local into=o.open and rows or closed
+        into[#into+1]={title=(o.num and '#'..o.num or A:Tr('Bestellung'))..' · '..date(A:Tr('%d.%m. %H:%M'),o.at),status='|cff'..s[2]..label..'|r',code=o.code,game=o.id,open=o.open}
       end
     end
   end
@@ -471,6 +503,12 @@ do
   end
 
   -- Bank manager --------------------------------------------------------------
+  -- Accepted here, but the website has not answered yet: no number, not in the list.
+  function A:AcceptedOnTheWay()
+    local n=0
+    for _,e in ipairs(self.db and self.db.orderOutbox or {}) do if e.via and A.SameGuild(e) then n=n+1 end end
+    return n
+  end
   function A:OrderRequests()
     local out={}
     for _,q in ipairs(self.db and store('orderRequests') or {}) do if A.SameGuild(q) then out[#out+1]=q end end
@@ -510,7 +548,7 @@ do
       post(from.to,from.oid,('R|%s|A|%d'):format(from.oid,number))
     else
       post(from.to,from.oid,('R|%s|F|0'):format(from.oid))
-      self:Message(A:Tr('Die Bestellung von %s konnte nicht angelegt werden: %s'):format(short(from.to),ERRORS[err] and A:Tr(ERRORS[err]) or tostring(err)))
+      self:LaterMessage(A:Tr('Die Bestellung von %s konnte nicht angelegt werden: %s'):format(short(from.to),reason(err)))
     end
   end
   function A:AcceptOrderRequest(oid)

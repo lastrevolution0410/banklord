@@ -108,7 +108,21 @@ function A:TechnicalNote()
   for _,b in ipairs(self.db and type(self.db.blockedCalls)=='table' and self.db.blockedCalls or {}) do
     out[#out+1]=('%s @%s v%s%s%s'):format(b.call,b.step,tostring(b.version),b.gamepad and ' Controller' or '',b.combat and ' Kampf' or '')
   end
-  return #out>0 and '\n\n[Technik] gesperrt: '..table.concat(out,'; ') or ''
+  return (#out>0 and '\n\n[Technik] gesperrt: '..table.concat(out,'; ') or '')..self:OrderTrail()
+end
+-- How orders travel on this PC: counts and states only, no names or items.
+function A:OrderTrail()
+  if not self.db then return '' end
+  local game,failed={},{}
+  for _,o in ipairs(self.db.gameOrders or {}) do game[#game+1]=tostring(o.status) end
+  for _,f in ipairs(self.db.orderFailures or {}) do failed[#failed+1]=tostring(f.error) end
+  local st=type(Banklord_ServerState)=='table' and Banklord_ServerState or {}
+  local n=#(self.db.orderOutbox or {})
+  if n+#game+#failed==0 and not st.generatedAt then return '' end
+  return ('\n\n[Bestellungen] Weg=%s Verwalter=%s wartend=%d Website=%d im Spiel=%s Fehler=%s Stand vor %s min'):format(
+    self:OrdersViaWebsite() and 'Website' or 'Spiel',self:IsBankManager() and 'ja' or 'nein',n,#(st.orders or {}),
+    #game>0 and table.concat(game,','):sub(1,120) or '-',#failed>0 and table.concat(failed,','):sub(1,120) or '-',
+    st.generatedAt and tostring(math.floor((time()-st.generatedAt)/60)) or '?')
 end
 
 -- Bags -------------------------------------------------------------------

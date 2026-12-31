@@ -142,6 +142,29 @@ do
   SEEN_TEXT={};local okf,errf=pcall(A.RefreshUI,A);assert(okf,errf)
   A.db.showAllOrders=nil;list[n+1]=nil;list[n+2]=nil
 end
+do -- an order never disappears silently
+  local oldM,oldA=A.Message,C_Timer and C_Timer.After;local said={}
+  A.Message=function(_,m) said[#said+1]=tostring(m) end
+  if C_Timer then C_Timer.After=function(_,f) f() end end
+  local o=Banklord_ServerState.orders[1];o.status='rejected';A:ReconcileOrderOutbox()
+  local r,_,hid=A:GetOrderOverview()
+  assert(#r==2 and hid==0 and r[2].order.id==42,'a rejected order stays visible')
+  assert(#said==1 and said[1]:find('42',1,true),'the player is told: '..#said)
+  A:ReconcileOrderOutbox();assert(#said==1,'told only once')
+  A.db.orderSeen[42]=time()-4*86400;r,_,hid=A:GetOrderOverview();assert(#r==1 and hid==1,'hidden after three days')
+  A.db.orderFailures[1].code='BL1|2589,5,item:2589:0:0:0:0:0:0:0:0'
+  -- More orders than lines: the last line says so, open ones come first.
+  for i=1,9 do Banklord_ServerState.orders[i+1]={id=50+i,status='submitted',createdAt=time(),lines={}} end
+  A.db.orderSeen[42]=time();r=A:GetOrderOverview();assert(#r==11 and r[#r].order.id==42,'open orders first')
+  SEEN_TEXT={};local okm,errm=pcall(A.RefreshUI,A);assert(okm,errm)
+  assert(SEEN_TEXT['… und 6 weitere'] or SEEN_TEXT['… and 6 more'],'hidden lines are counted')
+  for i=1,9 do Banklord_ServerState.orders[2]=nil;table.remove(Banklord_ServerState.orders,2) end
+  Banklord_ServerState.orders={o};o.status='reserved';A.db.orderSeen=nil
+  A.db.orderOutbox[1]={clientKey='ig-1-viaaaa',code='BL1|1,1,item:1:',createdAt=time(),via=true}
+  assert(A:AcceptedOnTheWay()==1);table.remove(A.db.orderOutbox)
+  A.Message=oldM;if C_Timer then C_Timer.After=oldA end
+end
+assert(A:OrderTrail():find('Website=1',1,true) and not A:OrderTrail():find('Leinenstoff',1,true),'order trail without items: '..A:OrderTrail())
 print('PASS: in-game order outbox, server state reconciliation and overview')
 
 -- Bank manager: alert, withdraw from the guild bank, prepare and send mail.

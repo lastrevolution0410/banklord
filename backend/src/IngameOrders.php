@@ -25,17 +25,35 @@ final class IngameOrders {
         if (count($rows)>self::MAX_OUTBOX) throw new \InvalidArgumentException('OUTBOX_LIMIT');
         $out=[];
         foreach ($rows as $row) {
-            if (!is_array($row)) throw new \InvalidArgumentException('OUTBOX_ROW_INVALID');
-            $key=$row['clientKey']??null;$code=$row['code']??null;$char=$row['character']??'';$note=$row['note']??'';$at=$row['createdAt']??null;
-            if (!is_string($key) || !preg_match('/^ig-[0-9]{6,12}-[a-z0-9]{6}$/D',$key)
-              || !is_string($code) || !PeerRelay::validCode($code)
-              || !is_string($char) || strlen($char)>80 || preg_match('/[|\x00-\x1f\x7f]/',$char)
-              || !is_string($note) || strlen($note)>200 || preg_match('/[|\x00-\x1f\x7f]/',$note)
-              || !is_int($at) || $at<time()-30*86400 || $at>time()+86400
-              || (isset($row['urgent']) && !is_bool($row['urgent'])) || (isset($row['via']) && !is_bool($row['via']))) throw new \InvalidArgumentException('OUTBOX_ROW_INVALID');
-            $out[]=['client_key'=>$key,'code'=>$code,'character'=>$char,'note'=>$note,'guild'=>self::tag($row),'urgent'=>($row['urgent']??false)===true,'via'=>($row['via']??false)===true];
+            $out[]=self::row($row);
         }
         return $out;
+    }
+
+    /** One outbox row, checked. */
+    private static function row(mixed $row): array {
+        if (!is_array($row)) throw new \InvalidArgumentException('OUTBOX_ROW_INVALID');
+        $key=$row['clientKey']??null;$code=$row['code']??null;$char=$row['character']??'';$note=$row['note']??'';$at=$row['createdAt']??null;
+        if (!is_string($key) || !preg_match('/^ig-[0-9]{6,12}-[a-z0-9]{6}$/D',$key)
+          || !is_string($code) || !PeerRelay::validCode($code)
+          || !is_string($char) || strlen($char)>80 || preg_match('/[|\x00-\x1f\x7f]/',$char)
+          || !is_string($note) || strlen($note)>200 || preg_match('/[|\x00-\x1f\x7f]/',$note)
+          || !is_int($at) || $at<time()-30*86400 || $at>time()+86400
+          || (isset($row['urgent']) && !is_bool($row['urgent'])) || (isset($row['via']) && !is_bool($row['via']))) throw new \InvalidArgumentException('OUTBOX_ROW_INVALID');
+        return ['client_key'=>$key,'code'=>$code,'character'=>$char,'note'=>$note,'guild'=>self::tag($row),'urgent'=>($row['urgent']??false)===true,'via'=>($row['via']??false)===true];
+    }
+    /** Readable rows of an outbox with errors, plus an answer for each broken row of this guild. */
+    private static function salvage(string $savedVars, ?array $record): array {
+        try { $rows=(new SavedVariablesParser($savedVars))->parse()['orderOutbox']??[]; } catch (\Throwable) { return [[],[]]; }
+        $good=[];$bad=[];
+        foreach (is_array($rows)?array_slice($rows,0,self::MAX_OUTBOX):[] as $row) {
+            try { $good[]=self::row($row); }
+            catch (\InvalidArgumentException) {
+                $key=is_array($row)?($row['clientKey']??null):null;
+                if (is_string($key) && preg_match('/^ig-[0-9]{6,12}-[a-z0-9]{6}$/D',$key) && self::forGuild(self::tag($row),$record)) $bad[$key]=['error'=>'OUTBOX_ROW_INVALID'];
+            }
+        }
+        return [$good,$bad];
     }
 
     /** Guild tag of an outbox row: [name, realm] or null for untagged rows. */
@@ -69,10 +87,15 @@ final class IngameOrders {
 
     /** @return array<string,array{order_id?:int,error?:string}> keyed by client key */
     public function processOutbox(int $guild, int $user, string $savedVars, ?array $record=null): array {
+        $bad=[];
         try { $entries=self::extract($savedVars); }
-        catch (\InvalidArgumentException $e) { return ['_file'=>['error'=>$e->getMessage()]]; }
+        catch (\InvalidArgumentException $e) {
+            // One unreadable row must not hold back the others, and the player gets an answer.
+            [$entries,$bad]=self::salvage($savedVars,$record);
+            $bad=['_file'=>['error'=>$e->getMessage()]]+$bad;
+        }
         $entries=array_values(array_filter($entries,fn($e)=>self::forGuild($e['guild'],$record)));
-        $orders=new Orders($this->db);$results=[];
+        $orders=new Orders($this->db);$results=$bad;
         $find=$this->db->prepare("SELECT gs.id FROM guild_stock gs JOIN items i ON i.id=gs.item_id
             WHERE gs.guild_id=? AND i.wow_item_id=? AND i.variant_key=?");
         $role=$this->db->prepare("SELECT role FROM guild_memberships WHERE guild_id=? AND user_id=? AND status='active'");

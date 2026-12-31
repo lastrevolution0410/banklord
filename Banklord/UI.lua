@@ -715,6 +715,10 @@ for i=1,6 do
   end)
   orderRows[i]=r
 end
+for _,r in ipairs(orderRows) do
+  r:EnableMouseWheel(true)
+  r:SetScript('OnMouseWheel',function(_,delta) orderRows.offset=math.max(0,(orderRows.offset or 0)-delta);A:RefreshUI() end)
+end
 local orderEmpty=text(cart,'GameFontHighlightSmall',741,-120,229,
   'Noch keine Bestellungen.\n\nWarenkorb füllen und unten auf „Bestellung absenden“ klicken. Der Companion überträgt sie nach /reload oder Logout.',COLORS.muted)
 local orderStamp=text(cart,'GameFontDisableSmall',741,-366,229,'',COLORS.muted)
@@ -1240,8 +1244,15 @@ function A:RefreshUI()
     cartPage:SetText(positions==0 and A:Tr('Warenkorb ist leer.') or
       A:Tr('Positionen %d–%d von %d'):format(cartOffset+1,math.min(#cartRows,cartOffset+8),#cartRows))
     local orders,stamp,hidden=A:GetOrderOverview()
+    local all=#orders
+    orderRows.offset=math.max(0,math.min(orderRows.offset or 0,all-#orderRows))
+    for _=1,orderRows.offset do table.remove(orders,1) end
     for i,r in ipairs(orderRows) do
-      local row=orders[i];r.row=row
+      local row=orders[i]
+      if i==#orderRows and #orders>#orderRows then
+        row={title=A:Tr('… und %d weitere'):format(#orders-#orderRows+1),status=A:Tr('Mausrad: weitere Bestellungen'),more=true}
+      end
+      r.row=row
       if row then r.title:SetText(row.title);r.status:SetText(row.status);r:Show() else r:Hide() end
     end
     if #orders==0 then
@@ -1258,7 +1269,7 @@ function A:RefreshUI()
   elseif active=='bank' then
     local bankOpen=self:IsGuildBankOpen()
     local place=self.mailOpen and A:Tr('Briefkasten geöffnet') or bankOpen and A:Tr('Gildenbank geöffnet') or A:Tr('Gildenbank geschlossen')
-    ob.state:SetText(place..'   ·   '..(scan and A:Tr('Bestand vom %s'):format(snapshotTime(scan)) or A:Tr('Noch kein Scan')))
+    ob.state:SetText(place..'   ·   '..(scan and A:Tr('Bestand vom %s'):format(snapshotTime(scan)) or A:Tr('Noch kein Scan'))..(self:AcceptedOnTheWay()>0 and '   ·   '..A:Tr('Angenommen, noch auf dem Weg zur Website: %d (/reload)'):format(self:AcceptedOnTheWay()) or ''))
     local asks=#self:OrderRequests()
     if asks>0 then fitText(ob.ask.caption,A:Tr('Neue Anfragen: %d'):format(asks),150);ob.ask:Show() else ob.ask:Hide() end
     local orders=self:OpenManageOrders()

@@ -20,6 +20,13 @@ Ideas without a fixed date. Send wishes via **Help & feedback → Suggest an ide
 
 ## Done
 
+### 1.17.1 – Orders no longer vanish silently (31 Dec 2026)
+- **See what happened:** rejected, cancelled and delivered orders stay in the cart tab for three days. The result is also shown once in chat.
+- **Not accepted?** The reason is now always shown. A single unreadable order no longer holds back the others.
+- **More than six orders:** open ones come first, use the mouse wheel to see the rest.
+- **For bank managers:** “Orders” shows how many accepted orders are still on their way to the website.
+- Bug reports now include the way an order took, without names or items. Addon 0.21.1.
+
 ### 1.17 – Ordering without a website (30 Dec 2026)
 - **Everything in game:** without the Companion your order goes by itself to the next bank manager who is online. They accept with one click and you see every step in the cart. This also works in guilds without any website. [More](bankverwalter.en.md#order-requests-in-game)
 - **Choose the tabs:** when sharing the stock you decide which bank tabs the guild sees. The officer tab stays private if you untick it. [How it works](bankverwalter.en.md#sharing-the-stock-in-game)
